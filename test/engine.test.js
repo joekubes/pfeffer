@@ -57,6 +57,18 @@ test('Pfeffer ends the bidding, sits partner out and scores 12', () => {
   assert.deepEqual(g.scores, [12, -5]);
 });
 
+test('left of the dealer leads, or the next player if they are sitting out', () => {
+  const g = fixed(3); // seat 0 is left of the dealer
+  g.bid(0, 0); g.bid(1, 4); g.bid(2, 5); g.bid(3, 0);
+  g.chooseTrump(2, 'H');
+  assert.equal(g.turn, 0);
+  const h = fixed(3);
+  h.bid(0, 0); h.bid(1, 0); h.bid(2, PFEFFER);
+  h.chooseTrump(2, 'H');
+  assert.equal(h.sittingOut, 0);
+  assert.equal(h.turn, 1);
+});
+
 function scored(bid, tricks, scores = [0, 0], pfeffer = 12) {
   const g = fixed();
   g.pfeffer = pfeffer;

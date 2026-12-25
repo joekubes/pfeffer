@@ -89,7 +89,8 @@ export class Game {
     must(SUITS.includes(trump) || trump === NO_TRUMP, "That isn't a valid trump.");
     this.trump = trump;
     if (this.contract.bid === PFEFFER) this.sittingOut = partnerOf(seat);
-    this.phase = 'playing'; // the bidder leads, so turn is unchanged
+    this.phase = 'playing';
+    this.turn = this.next(this.dealer); // left of the dealer leads, whoever won the bid
   }
 
   play(seat, card) {

@@ -4,7 +4,7 @@ import {
 } from './cards.js';
 
 const TRUMP_VALUE = { 21: 1, 20: 0.95, 15: 0.85, 14: 0.7, 13: 0.6, 11: 0.5, 10: 0.45 };
-const PARTNER_HELP = 1.4; // tricks we expect partner to add
+const PARTNER_HELP = 1.2; // tricks we expect partner to add
 
 /** Roughly how many tricks this hand takes by itself with the given trump. */
 function estimate(hand, trump) {
