@@ -1,5 +1,0 @@
-# Pfeffer has moved to Cloudflare. This stops Netlify from building this version,
-# which has no Netlify server code. Delete it once the Netlify site is gone.
-[build]
-  publish = "public"
-  ignore = "exit 0"

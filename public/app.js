@@ -111,7 +111,9 @@ function cardHTML(c, { tag = 'div', cls = '', attrs = '' } = {}) {
 const suitHTML = (s) => (s === NO_TRUMP ? 'no trump'
   : `<span class="suit ${'HD'.includes(s) ? 'red' : ''}" role="img" aria-label="${SUIT_NAME[s]}">${GLYPH[s]}</span>`);
 
-const nameOf = (seat) => (seat === state.seat ? 'You' : state.players[seat].name);
+// When people share a device, "you" could be anyone, so use names.
+const nameOf = (seat) => (seat === state.seat && !state.shared ? 'You' : state.players[seat].name);
+const teamName = (t) => `${nameOf(t)} & ${nameOf(t + 2)}`;
 
 /* ---------- screens ---------- */
 
@@ -133,11 +135,11 @@ function home() {
       <button type="button" class="btn ${invited ? '' : 'main'} wide" data-act="create" ${busy ? 'disabled' : ''}>Start a new table</button>
     </form>
     <section class="solo">
-      <h2>Play solo</h2>
-      <p>You and three bots, on this device. Works without a connection.</p>
-      ${solo.saved() ? `<button class="btn wide" data-act="soloResume" data-k="solo">Continue solo game</button>
+      <h2>Play on this device</h2>
+      <p>On your own with bots, or pass it around with up to four people. Works without a connection.</p>
+      ${solo.saved() ? `<button class="btn wide" data-act="soloResume" data-k="solo">Continue game</button>
       <button class="link" data-act="soloNew">Start over</button>`
-    : '<button class="btn wide" data-act="soloNew" data-k="solo">Play with bots</button>'}
+    : '<button class="btn wide" data-act="soloNew" data-k="solo">Set up a game</button>'}
     </section>
     <button class="link" data-act="rules">How to play</button>
   </div>`;
@@ -147,8 +149,13 @@ function lobby() {
   const { players, seat: me, code } = state;
   const isHost = players[me].host;
   const bots = players.filter((p) => p.bot).length;
+  const local = code === solo.CODE;
   const chair = (i) => {
     const p = players[i];
+    if (local) {
+      return `<button class="chair ${p.bot ? 'open' : 'me'}" data-act="person" data-v="${i}" data-k="sit${i}">
+        <b>${p.bot ? 'Bot' : esc(p.name)}</b><span>${p.bot ? 'Add a person' : 'Change'}</span></button>`;
+    }
     if (p.bot) {
       return `<button class="chair open" data-act="sit" data-v="${i}" data-k="sit${i}"><b>Empty</b><span>Sit here</span></button>`;
     }
@@ -161,8 +168,8 @@ function lobby() {
         data-act="${act}" data-v="${n}" data-k="${act}${n}" ${isHost ? '' : 'disabled'}>${n}</button>`).join('')}
     </div>`;
   return `<div class="lobby">
-    ${code === solo.CODE ? `<h1>Solo game</h1>
-    <p class="lede">You and three bots. Pick a seat and the scoring.</p>` : `<p class="lede">Room code</p>
+    ${local ? `<h1>Who's playing?</h1>
+    <p class="lede">Tap a seat to add someone. Partners are on the same team, and you'll pass this device around.</p>` : `<p class="lede">Room code</p>
     <h1 class="code">${code}</h1>
     <button class="btn" data-act="share" data-k="share">Invite friends</button>`}
     <div class="teams">
@@ -179,6 +186,7 @@ function lobby() {
 
 function statusText(g) {
   const who = nameOf(g.turn);
+  if (state.pass) return `Pass to ${who}`;
   const mine = g.turn === g.seat;
   switch (g.phase) {
     case 'bidding': return mine ? (g.mayPass ? 'Your bid' : 'Everyone passed, so you must bid 4 or more') : `${who} is bidding`;
@@ -188,24 +196,25 @@ function statusText(g) {
       return g.sittingOut === g.seat ? `Sitting out while ${who} plays` : `Waiting for ${who}`;
     case 'trickDone': {
       const w = trickWinner(g.trick, g.trump).seat;
-      return w === g.seat ? 'You take the trick' : `${nameOf(w)} takes the trick`;
+      return w === g.seat && !state.shared ? 'You take the trick' : `${nameOf(w)} takes the trick`;
     }
     default: return '';
   }
 }
 
 function resultHTML(g) {
-  const us = teamOf(g.seat);
+  const us = state.shared ? 0 : teamOf(g.seat);
   const { team, made, points } = g.result;
   const signed = (n) => (n > 0 ? `+${n}` : String(n).replace('-', '−'));
   const over = g.phase === 'gameOver';
-  const title = over ? (g.winner === us ? 'You win!' : 'They win')
+  const title = state.shared ? (over ? `${teamName(g.winner)} win!` : `${nameOf(g.contract.seat)} ${made ? 'made' : 'missed'} it`)
+    : over ? (g.winner === us ? 'You win!' : 'They win')
     : `${team === us ? 'You' : 'They'} ${made ? 'made' : 'missed'} it`;
   return `<div class="result panel">
-    <h2>${title}</h2>
+    <h2>${esc(title)}</h2>
     <p>${esc(nameOf(g.contract.seat))} bid ${bidName(g.contract.bid)}${g.trump === NO_TRUMP ? ' with ' : ' in '}${suitHTML(g.trump)} and took ${g.tricks[team]}.</p>
     <table><thead><tr><td></td><th scope="col">Tricks</th><th scope="col">Hand</th><th scope="col">Total</th></tr></thead><tbody>
-      ${[us, 1 - us].map((t) => `<tr><th scope="row">${t === us ? 'Us' : 'Them'}</th><td>${g.tricks[t]}</td><td>${signed(points[t])}</td><td><b>${signed(g.scores[t]).replace('+', '')}</b></td></tr>`).join('')}
+      ${[us, 1 - us].map((t) => `<tr><th scope="row">${state.shared ? esc(teamName(t)) : t === us ? 'Us' : 'Them'}</th><td>${g.tricks[t]}</td><td>${signed(points[t])}</td><td><b>${signed(g.scores[t]).replace('+', '')}</b></td></tr>`).join('')}
     </tbody></table>
     ${over ? '<button class="btn main wide" data-act="lobby" data-k="next">Back to table</button>'
     : '<button class="btn main wide" data-act="next" data-k="next">Next hand</button>'}
@@ -214,6 +223,9 @@ function resultHTML(g) {
 
 function actionsHTML(g) {
   if (g.turn !== g.seat || !connected) return '';
+  if (state.pass) {
+    return `<button class="btn main wide show" data-act="show" data-k="show">I'm ${esc(nameOf(g.turn))}. Show my cards</button>`;
+  }
   if (g.phase === 'bidding') {
     const b = (v, label, ok) => `<button class="btn ${v === PFEFFER ? 'pf' : ''} ${v ? '' : 'pass'}" data-act="bid" data-v="${v}" data-k="b${v}" ${ok && !busy ? '' : 'disabled'}>${label}</button>`;
     return `<div class="bids">${[4, 5, 6].map((v) => b(v, v, v >= g.minBid)).join('')}
@@ -228,7 +240,7 @@ function actionsHTML(g) {
 function table() {
   const g = state.game;
   const me = g.seat;
-  const us = teamOf(me);
+  const us = state.shared ? 0 : teamOf(me); // teams stay put while a shared device goes around
   const over = g.phase === 'handOver' || g.phase === 'gameOver';
   const place = (seat) => ['south', 'west', 'north', 'east'][(seat - me + 4) % 4];
   const winning = g.phase === 'trickDone' ? trickWinner(g.trick, g.trump).seat : null;
@@ -248,7 +260,7 @@ function table() {
     </div>`;
   };
 
-  const score = (t) => `<div class="score"><span>${t === us ? 'Us' : 'Them'}</span><b>${String(g.scores[t]).replace('-', '−')}</b>
+  const score = (t) => `<div class="score ${state.shared ? 'named' : ''}"><span>${state.shared ? esc(teamName(t)) : t === us ? 'Us' : 'Them'}</span><b>${String(g.scores[t]).replace('-', '−')}</b>
     <span class="tricks ${g.tricks[t] ? 'some' : ''}"><strong>${g.tricks[t]}</strong> ${g.tricks[t] === 1 ? 'trick' : 'tricks'}</span></div>`;
 
   const contract = g.trump
@@ -273,7 +285,7 @@ function table() {
       ${over ? resultHTML(g) : `<div class="trick">${g.trick.map((p) => `<div class="slot ${place(p.seat)} ${winning === p.seat ? 'win' : ''} ${shownTrick.includes(p.card) ? '' : 'new'}">${cardHTML(p.card)}</div>`).join('')}</div>`}
     </div>
     <div class="mine ${active === me ? 'turn' : ''}">
-      ${over ? '' : `<p class="status">${connected ? esc(statusText(g)) : 'Reconnecting…'}${g.dealer === me ? '<span class="dealer" title="You are the dealer" role="img" aria-label="You are the dealer">D</span>' : ''}</p>`}
+      ${over ? '' : `<p class="status">${connected ? esc(statusText(g)) : 'Reconnecting…'}${g.dealer === me ? '<span class="dealer" title="Dealer" role="img" aria-label="Dealer">D</span>' : ''}</p>`}
       ${actionsHTML(g)}
       <div class="hand ${g.sittingOut === me ? 'dim' : ''}">${hand}</div>
     </div>
@@ -312,7 +324,7 @@ async function enter(type) {
   } catch (e) {
     busy = false;
     render();
-    toast(e.server ? e.message : "Can't reach the online game. Check your connection, or play solo.");
+    toast(e.server ? e.message : "Can't reach the online game. Check your connection, or play on this device.");
   }
 }
 
@@ -333,6 +345,7 @@ async function share() {
   catch { toast(`Send your friends this link: ${url}`); }
 }
 
+let personSeat = 0;
 const move = (msg) => { if (!busy && connected) { busy = true; link.send(msg); } };
 
 const actions = {
@@ -348,6 +361,15 @@ const actions = {
     link.send({ type: 'leave' }); // if this doesn't arrive, they'll show as away
     goHome();
   },
+  person: (v) => {
+    const p = state.players[v];
+    personSeat = +v;
+    $('person-h').textContent = p.bot ? 'Add a person' : 'Change this person';
+    $('person-name').value = p.bot || p.name === 'You' ? '' : p.name;
+    $('person-remove').hidden = p.bot || state.players.filter((x) => !x.bot).length < 2;
+    $('person').showModal();
+  },
+  show: () => move({ type: 'show' }),
   sit: (v) => move({ type: 'sit', value: +v }),
   target: (v) => move({ type: 'target', value: +v }),
   pfeffer: (v) => move({ type: 'pfeffer', value: +v }),
@@ -362,6 +384,15 @@ const actions = {
 app.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]');
   if (b && !b.disabled) actions[b.dataset.act](b.dataset.v);
+});
+$('person').addEventListener('submit', (e) => {
+  const how = e.submitter?.value;
+  const name = $('person-name').value.trim();
+  if (how === 'remove') move({ type: 'remove', value: personSeat });
+  else if (how === 'save') {
+    if (name) move({ type: 'person', value: personSeat, name: name.slice(0, 14) });
+    else { e.preventDefault(); $('person-name').focus(); }
+  }
 });
 app.addEventListener('submit', (e) => { e.preventDefault(); enter('join'); });
 app.addEventListener('input', (e) => {

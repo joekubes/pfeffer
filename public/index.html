@@ -36,6 +36,18 @@
   <p>First team to the winning score wins. If both get there on the same hand, the bidding team wins.</p>
   <form method="dialog"><button class="btn main">Close</button></form>
 </dialog>
+<dialog id="person" aria-labelledby="person-h">
+  <form method="dialog">
+    <h2 id="person-h">Add a person</h2>
+    <label for="person-name">Name</label>
+    <input id="person-name" maxlength="14" autocomplete="off">
+    <div class="row">
+      <button class="btn main" value="save">Save</button>
+      <button class="btn" value="remove" id="person-remove">Use a bot instead</button>
+      <button class="link" value="cancel" formnovalidate>Cancel</button>
+    </div>
+  </form>
+</dialog>
 <noscript>This game needs JavaScript.</noscript>
 <script type="module" src="/app.js"></script>
 </body>

@@ -12,9 +12,9 @@ Or from this folder: `npm install`, then `npx wrangler login` and `npm run deplo
 
 Needs Node 22 or later. Run `npm install`, then `npm run dev`, and open the address it prints. Run the tests with `npm test`.
 
-## Play offline
+## Play on one device, or offline
 
-Choose **Play with bots** on the home page. The game runs and saves on your device. Open the site once with a connection first; after that it opens without one, and you can add it to your home screen.
+Choose **Set up a game** under "Play on this device". Play alone with bots, or add up to four people and pass the device around: each person taps to show their cards when it's their turn. The game runs and saves on the device. Open the site once with a connection first; after that it opens without one, and you can add it to your home screen.
 
 ## House rules
 
@@ -37,7 +37,7 @@ Refreshing or reopening the link returns you to your seat. After 20 seconds away
 - `public/bot.js`: computer players, which see only what a person in that seat would
 - `public/room.js`: seats, hosting, and when bots move
 - `public/online.js`: the browser's connection to an online table
-- `public/solo.js`: runs a table in the browser, for playing without a connection
+- `public/solo.js`: runs a table in the browser, for one person or several sharing the device
 - `public/sw.js`: keeps a copy of the site on the device. Add any new file in `public/` to its list
 - `worker/index.js`: starts and joins tables
 - `worker/table.js`: one live table (a Cloudflare Durable Object), which saves after every move and sleeps when idle

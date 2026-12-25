@@ -55,6 +55,12 @@ export function join(room, name, now) {
   return token;
 }
 
+/** Put someone in a particular seat, already here. For people sharing a device. */
+export function addPerson(room, seat, name) {
+  room.seats[seat] = { name: cleanName(name), token: crypto.randomUUID(), left: null, away: false };
+  room.rev++;
+}
+
 export function connect(room, seat) {
   room.seats[seat].left = null;
   room.seats[seat].away = false;

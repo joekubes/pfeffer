@@ -159,3 +159,10 @@ dialog form{margin-top:18px}
 .home,.lobby{padding-bottom:84px}
 /* Sideways phones: partner's name sits beside the cards instead of over them. */
 @media(max-height:560px){.player.north{left:27%}.trick{top:49%}}
+.score.named,.score.named:last-child{grid-template-columns:minmax(0,1fr)}
+.named>span:first-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.show{max-width:420px;min-height:64px;font-size:18px}
+#person form{margin:0}
+#person label{margin-top:14px}
+#person .row{flex-wrap:wrap;margin-top:16px}
+#person .btn:not(.main){background:#f1e4dc}
