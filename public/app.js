@@ -369,6 +369,8 @@ async function share() {
 }
 
 let personSeat = 0;
+// Settings don't wait for a reply, so tapping Start straight after one still works.
+const set = (msg) => { if (connected) link.send(msg); };
 const move = (msg) => { if (!busy && connected) { busy = true; link.send(msg); } };
 
 const actions = {
@@ -404,8 +406,8 @@ const actions = {
   show: (v) => hold(+v),
   hide: () => hold(null),
   sit: (v) => move({ type: 'sit', value: +v }),
-  target: (v) => move({ type: 'target', value: +v }),
-  pfeffer: (v) => move({ type: 'pfeffer', value: +v }),
+  target: (v) => set({ type: 'target', value: +v }),
+  pfeffer: (v) => set({ type: 'pfeffer', value: +v }),
   start: () => move({ type: 'start' }),
   bid: (v) => move({ type: 'bid', value: +v }),
   trump: (v) => move({ type: 'trump', value: v }),
