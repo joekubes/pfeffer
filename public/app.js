@@ -17,11 +17,11 @@ const store = {
   del(k) { try { localStorage.removeItem(k); } catch { /* private mode */ } },
 };
 
-let ws = null;
 let state = null;        // last state from the server
-let session = null;      // { code, token }, kept so we can reconnect
+let session = null;      // { code, token } while we have a seat
 let online = false;
-let retry = 0;
+let pollTimer;
+let changedAt = 0;       // when the table last changed, to check less often when it's quiet
 let busy = false;        // sent a move, waiting to hear back
 let shownTrick = [];     // cards already on the table, so only new ones animate
 let shownHand = 0;
@@ -32,60 +32,98 @@ let form = {
 
 /* ---------- connection ---------- */
 
-function connect(hello) {
-  if (ws) { ws.onclose = null; ws.close(); }
-  const sock = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-  ws = sock;
-  sock.onopen = () => sock.send(JSON.stringify(hello));
-  sock.onmessage = (e) => onMessage(JSON.parse(e.data));
-  sock.onclose = () => {
-    if (ws !== sock) return;
-    ws = null;
-    online = false;
-    busy = false;
-    if (session) {
-      setTimeout(rejoin, Math.min(500 * 2 ** retry++, 8000));
-      render();
-    } else {
-      toast("Can't reach the server. Check your connection and try again.");
-      render();
-    }
-  };
+async function api(body) {
+  const r = body.type
+    ? await fetch('/api/game', { method: 'POST', body: JSON.stringify(body) })
+    : await fetch(`/api/game?code=${body.code}&rev=${state?.rev ?? ''}`, { headers: { 'x-token': body.token } });
+  const j = await r.json();
+  if (!r.ok) throw Object.assign(new Error(j.error), { server: true, gone: j.gone });
+  return j;
 }
 
-function rejoin() {
-  if (session && !ws) connect({ t: 'join', code: session.code, token: session.token, name: form.name });
-}
-// Phones suspend the page in the background; reconnect as soon as it's visible again.
-document.addEventListener('visibilitychange', () => { if (!document.hidden) rejoin(); });
-addEventListener('online', rejoin);
-
-function send(msg) {
-  if (ws?.readyState === 1) ws.send(JSON.stringify(msg));
+function take(next) {
+  if (state && next.rev < state.rev) return; // an older answer arrived late
+  if (next.rev !== state?.rev) changedAt = Date.now();
+  state = next;
+  render();
 }
 
-function onMessage(m) {
-  busy = false;
-  if (m.t === 'joined') {
-    session = { code: m.code, token: m.token };
+function sitDown({ token, state: next }) {
+  session = { code: next.code, token };
+  online = true;
+  store.set(`pfeffer.${next.code}`, token);
+  history.replaceState(null, '', `?room=${next.code}`);
+  take(next);
+  schedule(next.wait);
+}
+
+/** Check in again soon: right when a bot is due to move, less often when nothing is happening. */
+function schedule(wait) {
+  clearTimeout(pollTimer);
+  if (!session) return;
+  const quiet = Date.now() - changedAt;
+  let ms = quiet > 20 * 60_000 ? 20_000 : quiet > 3 * 60_000 ? 5000 : myTurn() ? 4000 : 1200;
+  if (document.hidden) ms = Math.max(ms, 5000);
+  // The random part stops every browser asking at the same instant.
+  else if (wait != null) ms = Math.min(ms, wait + 40 + Math.random() * 200);
+  pollTimer = setTimeout(poll, ms);
+}
+
+async function poll() {
+  clearTimeout(pollTimer);
+  const mine = session;
+  if (!mine) return;
+  let wait = null;
+  try {
+    const j = await api(mine);
+    if (mine !== session) return;
+    wait = j.state ? j.state.wait : j.wait;
+    const back = !online;
     online = true;
-    retry = 0;
-    store.set(`pfeffer.${m.code}`, m.token);
-    history.replaceState(null, '', `?room=${m.code}`);
-  } else if (m.t === 'state') {
-    state = m;
+    if (j.state) take(j.state);
+    else if (back) render();
+  } catch (e) {
+    if (mine !== session) return;
+    if (e.gone) { dropSeat(e.message); return; }
+    if (online || !state) { online = false; render(); }
+  }
+  schedule(wait);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+addEventListener('online', poll);
+
+function dropSeat(msg) {
+  store.del(`pfeffer.${session.code}`);
+  const { code } = session;
+  goHome();
+  form.code = code;
+  render();
+  toast(msg);
+}
+
+async function send(msg) {
+  const mine = session;
+  try {
+    const j = await api({ ...msg, ...mine });
+    if (mine !== session) return;
+    busy = false;
+    take(j.state);
+    schedule(j.state.wait);
+  } catch (e) {
+    if (mine !== session) return;
+    busy = false;
+    if (e.gone) { dropSeat(e.message); return; }
+    toast(e.server ? e.message : "That didn't go through. Check your connection.");
     render();
-  } else if (m.t === 'closed') {
-    goHome();
-    toast(m.msg);
-  } else if (m.t === 'error') {
-    toast(m.msg);
-    render();
+    poll();
   }
 }
 
+const myTurn = () => Boolean(state?.game && state.game.turn === state.seat
+  && ['bidding', 'trump', 'playing'].includes(state.game.phase));
+
 function goHome() {
-  if (ws) { ws.onclose = null; ws.close(); ws = null; }
+  clearTimeout(pollTimer);
   session = null;
   state = null;
   online = false;
@@ -285,25 +323,44 @@ function table() {
 
 function render() {
   const focused = app.contains(document.activeElement) ? document.activeElement.dataset.k : null;
-  app.innerHTML = !state ? home() : state.game ? table() : lobby();
+  app.innerHTML = !state ? (session ? '<p class="finding">Finding your seat…</p>' : home()) : state.game ? table() : lobby();
   if (focused) app.querySelector(`[data-k="${focused}"]`)?.focus({ preventScroll: true });
   const status = state?.game ? statusText(state.game) : '';
   if ($('live').textContent !== status) $('live').textContent = status;
-  const mine = state?.game && state.game.turn === state.seat && ['bidding', 'trump', 'playing'].includes(state.game.phase);
-  document.title = mine ? 'Your turn · Pfeffer' : 'Pfeffer';
+  document.title = myTurn() ? 'Your turn · Pfeffer' : 'Pfeffer';
 }
 
 /* ---------- input ---------- */
 
-function enter(kind) {
+async function enter(type) {
+  if (busy) return;
   form.name = form.name.trim();
   if (!form.name) { toast('Enter your name first.'); $('name').focus(); return; }
-  if (kind === 'join' && form.code.length !== 4) { toast('Enter the four-letter room code.'); $('code').focus(); return; }
+  if (type === 'join' && form.code.length !== 4) { toast('Enter the four-letter room code.'); $('code').focus(); return; }
   store.set('pfeffer.name', form.name);
+  if (type === 'join' && resume(form.code)) return;
   busy = true;
   render();
-  connect(kind === 'create' ? { t: 'create', name: form.name }
-    : { t: 'join', name: form.name, code: form.code, token: store.get(`pfeffer.${form.code}`) });
+  try {
+    const j = await api({ type, name: form.name, code: form.code });
+    busy = false;
+    sitDown(j);
+  } catch (e) {
+    busy = false;
+    render();
+    toast(e.server ? e.message : "Can't reach the game. Check your connection and try again.");
+  }
+}
+
+/** Go back to a seat this browser already has. */
+function resume(code) {
+  const token = store.get(`pfeffer.${code}`);
+  if (!token) return false;
+  session = { code, token };
+  history.replaceState(null, '', `?room=${code}`);
+  render();
+  poll();
+  return true;
 }
 
 async function share() {
@@ -325,18 +382,18 @@ const actions = {
   leave: () => {
     if (state.game && state.game.phase !== 'gameOver' && !confirm('Leave this game? A bot will take your seat.')) return;
     store.del(`pfeffer.${state.code}`);
-    send({ t: 'leave' });
+    api({ type: 'leave', ...session }).catch(() => {}); // if this fails, they'll show as away
     goHome();
   },
-  sit: (v) => move({ t: 'sit', seat: +v }),
-  target: (v) => move({ t: 'target', value: +v }),
-  pfeffer: (v) => move({ t: 'pfeffer', value: +v }),
-  start: () => move({ t: 'start' }),
-  bid: (v) => move({ t: 'bid', value: +v }),
-  trump: (v) => move({ t: 'trump', value: v }),
-  play: (v) => move({ t: 'play', card: v }),
-  next: () => send({ t: 'next', handNo: state.game.handNo }),
-  lobby: () => move({ t: 'lobby' }),
+  sit: (v) => move({ type: 'sit', value: +v }),
+  target: (v) => move({ type: 'target', value: +v }),
+  pfeffer: (v) => move({ type: 'pfeffer', value: +v }),
+  start: () => move({ type: 'start' }),
+  bid: (v) => move({ type: 'bid', value: +v }),
+  trump: (v) => move({ type: 'trump', value: v }),
+  play: (v) => move({ type: 'play', value: v }),
+  next: () => move({ type: 'next', value: state.game.handNo }),
+  lobby: () => move({ type: 'lobby' }),
 };
 
 app.addEventListener('click', (e) => {
@@ -351,4 +408,4 @@ app.addEventListener('input', (e) => {
 
 render();
 // Refreshing the page goes straight back to your seat.
-if (form.code && form.name && store.get(`pfeffer.${form.code}`)) enter('join');
+if (form.code.length === 4) resume(form.code);

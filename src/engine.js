@@ -34,6 +34,9 @@ export class Game {
     this.deal(dealer);
   }
 
+  /** Rebuild a game that was saved as JSON. */
+  static from(data) { return Object.assign(Object.create(Game.prototype), data); }
+
   deal(dealer, deck = shuffledDeck()) {
     this.handNo++;
     this.dealer = dealer;

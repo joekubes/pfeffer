@@ -2,24 +2,13 @@
 
 Multiplayer Pfeffer (single deck, six cards) in the browser. Players join with a four-letter room code, and bots fill empty seats.
 
-## Run it
+## Put it on Netlify
 
-Needs Node 20 or later.
+In Netlify, choose **Add new project**, import this repository, and deploy. `netlify.toml` has the settings, so leave the build command blank. Netlify redeploys whenever you push to GitHub.
 
-    npm install
-    npm start
+## Try it on your computer
 
-Open http://localhost:3000. People on the same Wi-Fi can use your computer's local IP address with port 3000.
-
-## Put it online
-
-Any host that runs a long-lived Node process with WebSockets will do.
-
-- **Node hosts:** build command `npm ci`, start command `npm start`. The server listens on `PORT` if it's set.
-- **Docker:** `docker build -t pfeffer . && docker run -p 3000:3000 pfeffer`
-- **Health check:** `/healthz`
-
-Run exactly one instance. Tables live in memory, so a restart ends any games in progress. Static or serverless hosting won't work.
+Needs Node 20 or later. Run `npm install`, then `npm run dev`, and open http://localhost:8888. Run the tests with `npm test`.
 
 ## House rules
 
@@ -33,14 +22,16 @@ Points and winning scores are in `RULES` at the top of `src/engine.js`. If you c
 
 ## Dropped players
 
-Refreshing or reopening the link returns you to your seat. After 20 seconds away, a bot plays for you until you're back. After 60 seconds, someone new can take the seat if the table is otherwise full. The game pauses if everyone leaves, and the table closes after an hour.
+Refreshing or reopening the link returns you to your seat. After about 45 seconds away, a bot plays for you until you're back. After 90 seconds, someone new can take the seat if the table is otherwise full. If everyone leaves, the game waits, and you can pick it up later.
 
 ## Code
 
+- `public/`: the website, with no build step
+- `netlify/functions/game.js`: the server, which saves each table in Netlify Blobs
+- `src/room.js`: seats, hosting, and bot timing
 - `src/engine.js`: rules and scoring
 - `src/bot.js`: computer players, which see only what a person in that seat would
-- `src/room.js`: seats, reconnecting, bot timing
-- `server.js`: web and WebSocket server
-- `public/`: the browser client, with no build step
 
-Run the tests with `npm test`. The title font is Alfa Slab One (SIL Open Font License, `public/slab-LICENSE.txt`).
+Nothing runs between requests. Each browser checks in about once a second, and less often when the table is quiet. Those check-ins also move the bots along. Finished tables stay in Blobs until you delete them.
+
+The title font is Alfa Slab One (SIL Open Font License, `public/slab-LICENSE.txt`).

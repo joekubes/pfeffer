@@ -1,179 +1,177 @@
-// One table: seats, connections, reconnects, and the timers that drive bots.
-import { randomBytes } from 'node:crypto';
+// One table, as plain data that can be saved as JSON between requests.
+// Nothing runs between requests, so bots move when somebody's browser checks in:
+// tick() takes the next automatic step if enough time has passed.
+import { randomUUID } from 'node:crypto';
 import { Game, RULES, RuleError } from './engine.js';
 import { botAct } from './bot.js';
 
 const PACE = Number(process.env.PACE ?? 1); // tests set this near 0
 const BOT_DELAY = 900 * PACE;
-const TRICK_PAUSE = 1700 * PACE;
-const AWAY_GRACE = 20_000 * PACE; // then a bot plays for a dropped player
-const SEAT_HOLD = 60_000 * PACE; // then someone new may take their seat
+const TRICK_PAUSE = 2200 * PACE;
+export const AWAY_AFTER = 45_000; // no check-in for this long: a bot plays for them
+const SEAT_HOLD = 90_000; // and then someone new may take the seat
+const SEEN_EVERY = 12_000; // how often a check-in is worth saving
 const BOT_NAMES = ['Dill', 'Sage', 'Basil', 'Clove'];
 
-export class Room {
-  constructor(code) {
-    this.code = code;
-    this.seats = [null, null, null, null]; // { name, token, ws, awaySince }
-    this.owner = null; // token of whoever created the table
-    this.host = null; // token of whoever can start the game right now
-    this.target = RULES.defaultTarget;
-    this.pfeffer = RULES.defaultPfeffer;
-    this.game = null;
-    this.timer = null;
-    this.touched = Date.now();
-  }
+const cleanName = (s) => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, 14) : '') || 'Player';
 
-  name(seat) { return this.seats[seat]?.name ?? BOT_NAMES[seat]; }
-  get empty() { return !this.seats.some((p) => p?.ws); }
-  seatOfToken(token) { return token ? this.seats.findIndex((p) => p?.token === token) : -1; }
-
-  /** Seat a socket: back in its old seat if the token matches, otherwise a free one. */
-  join(ws, name, token) {
-    let seat = this.seatOfToken(token);
-    if (seat >= 0) {
-      const p = this.seats[seat];
-      if (p.ws && p.ws !== ws) {
-        send(p.ws, { t: 'closed', msg: 'You opened this game somewhere else.' });
-        p.ws.room = null;
-        p.ws.close();
-      }
-      p.ws = ws;
-      p.awaySince = null;
-      if (name) p.name = name;
-    } else {
-      seat = [0, 1, 2, 3].find((i) => !this.seats[i]) ?? this.seats.findIndex((p) =>
-        !p.ws && Date.now() - p.awaySince > SEAT_HOLD);
-      if (seat === -1) throw new RuleError('That table is full.');
-      this.seats[seat] = {
-        name: name || 'Player', token: randomBytes(16).toString('hex'), ws, awaySince: null,
-      };
-    }
-    ws.room = this;
-    ws.token = this.seats[seat].token;
-    this.fixHost();
-    send(ws, { t: 'joined', code: this.code, token: ws.token });
-    this.update();
-  }
-
-  disconnect(ws) {
-    const p = this.seats[this.seatOfToken(ws.token)];
-    if (!p || p.ws !== ws) return;
-    p.ws = null;
-    p.awaySince = Date.now();
-    this.fixHost();
-    this.update();
-  }
-
-  leave(ws) {
-    const seat = this.seatOfToken(ws.token);
-    if (seat >= 0) this.seats[seat] = null;
-    ws.room = null;
-    this.fixHost();
-    this.update();
-  }
-
-  /** The owner hosts while connected; otherwise the first connected player stands in. */
-  fixHost() {
-    const owner = this.seats.find((p) => p && p.token === this.owner);
-    const standIn = this.seats.find((p) => p?.ws);
-    if (!owner) this.owner = standIn?.token ?? null;
-    this.host = (owner?.ws ? owner : standIn)?.token ?? this.owner;
-  }
-
-  handle(ws, m) {
-    const seat = this.seatOfToken(ws.token);
-    if (seat < 0) return;
-    const hostOnly = () => {
-      if (ws.token !== this.host) throw new RuleError('Only the host can do that.');
-    };
-    const inGame = () => { if (!this.game) throw new RuleError("The game hasn't started."); };
-    const inLobby = () => { if (this.game) throw new RuleError('The game has already started.'); };
-
-    switch (m.t) {
-      case 'leave': return this.leave(ws);
-      case 'sit':
-        inLobby();
-        if (![0, 1, 2, 3].includes(m.seat) || this.seats[m.seat]) throw new RuleError('That seat is taken.');
-        this.seats[m.seat] = this.seats[seat];
-        this.seats[seat] = null;
-        break;
-      case 'target':
-        inLobby(); hostOnly();
-        if (!RULES.targets.includes(m.value)) throw new RuleError("That isn't a valid winning score.");
-        this.target = m.value;
-        break;
-      case 'pfeffer':
-        inLobby(); hostOnly();
-        if (!RULES.pfefferOptions.includes(m.value)) throw new RuleError("That isn't a valid Pfeffer score.");
-        this.pfeffer = m.value;
-        break;
-      case 'start':
-        inLobby(); hostOnly();
-        this.game = new Game({ target: this.target, pfeffer: this.pfeffer });
-        break;
-      case 'bid': inGame(); this.game.bid(seat, m.value); break;
-      case 'trump': inGame(); this.game.chooseTrump(seat, m.value); break;
-      case 'play': inGame(); this.game.play(seat, m.card); break;
-      case 'next':
-        inGame();
-        // Two people often press this together; the second press is not an error.
-        if (this.game.phase !== 'handOver' || m.handNo !== this.game.handNo) return;
-        this.game.nextHand();
-        break;
-      case 'lobby':
-        inGame();
-        if (this.game.phase !== 'gameOver') throw new RuleError("The game isn't over yet.");
-        this.game = null;
-        break;
-      default: return;
-    }
-    this.update();
-  }
-
-  update() {
-    this.touched = Date.now();
-    this.broadcast();
-    this.schedule();
-  }
-
-  broadcast() {
-    const players = this.seats.map((p, i) => ({
-      name: this.name(i),
-      bot: !p,
-      away: Boolean(p && !p.ws),
-      host: Boolean(p && p.token === this.host),
-    }));
-    this.seats.forEach((p, seat) => {
-      if (!p?.ws) return;
-      send(p.ws, {
-        t: 'state', code: this.code, seat, players, target: this.target,
-        targets: RULES.targets, pfeffer: this.pfeffer, pfefferOptions: RULES.pfefferOptions,
-        game: this.game?.view(seat) ?? null,
-      });
-    });
-  }
-
-  /** Queue whatever should happen without a human: bot turns and clearing tricks. */
-  schedule() {
-    clearTimeout(this.timer);
-    const g = this.game;
-    if (!g || this.empty) return; // paused until somebody comes back
-    let delay, action;
-    if (g.phase === 'trickDone') {
-      delay = TRICK_PAUSE;
-      action = () => g.finishTrick();
-    } else if (['bidding', 'trump', 'playing'].includes(g.phase)) {
-      const p = this.seats[g.turn];
-      if (p?.ws) return;
-      delay = p ? Math.max(BOT_DELAY, AWAY_GRACE - (Date.now() - p.awaySince)) : BOT_DELAY;
-      action = () => botAct(g, g.turn);
-    } else return;
-    this.timer = setTimeout(() => { action(); this.update(); }, delay);
-  }
-
-  destroy() { clearTimeout(this.timer); }
+export function newRoom(code) {
+  return {
+    code,
+    rev: 0,
+    at: 0, // when the game last changed; paces the bots
+    seats: [null, null, null, null], // { name, token, seen, away }
+    owner: null, // token of whoever created the table
+    target: RULES.defaultTarget,
+    pfeffer: RULES.defaultPfeffer,
+    game: null,
+  };
 }
 
-export function send(ws, msg) {
-  if (ws.readyState === 1) ws.send(JSON.stringify(msg));
+/** Turn saved JSON back into a room. */
+export function loadRoom(data) {
+  return { ...data, game: data.game && Game.from(data.game) };
+}
+
+export const seatOf = (room, token) => (token ? room.seats.findIndex((p) => p?.token === token) : -1);
+
+/** Token of whoever can start the game: the owner, or a stand-in while they're away. */
+function hostToken(room) {
+  const owner = room.seats.find((p) => p?.token === room.owner);
+  return (owner && !owner.away ? owner : room.seats.find((p) => p && !p.away) ?? owner)?.token;
+}
+
+function changed(room, now) {
+  room.rev++;
+  room.at = now;
+}
+
+export function join(room, name, now) {
+  let seat = room.seats.findIndex((p) => !p);
+  if (seat < 0) seat = room.seats.findIndex((p) => now - p.seen > SEAT_HOLD);
+  if (seat < 0) throw new RuleError('That table is full.');
+  const token = randomUUID();
+  room.seats[seat] = { name: cleanName(name), token, seen: now, away: false };
+  if (seatOf(room, room.owner) < 0) room.owner = token;
+  changed(room, now);
+  return token;
+}
+
+/** When the next automatic step is due, or null if the table is waiting for a person. */
+function due(room) {
+  const g = room.game;
+  if (g?.phase === 'trickDone') return room.at + TRICK_PAUSE;
+  if (!g || !['bidding', 'trump', 'playing'].includes(g.phase)) return null;
+  const p = room.seats[g.turn];
+  return !p || p.away ? room.at + BOT_DELAY : null;
+}
+
+/** Record a check-in from `seat` and take at most one automatic step. True if worth saving. */
+export function tick(room, seat, now) {
+  let save = false;
+  const me = room.seats[seat];
+  if (me.away || now - me.seen > SEEN_EVERY) {
+    me.seen = now;
+    save = true;
+  }
+  let shift = false;
+  for (const p of room.seats) {
+    if (!p) continue;
+    const away = now - p.seen > AWAY_AFTER;
+    if (away !== p.away) { p.away = away; shift = true; }
+  }
+  if (shift) { room.rev++; save = true; }
+
+  const when = due(room);
+  if (when !== null && now >= when) {
+    const g = room.game;
+    if (g.phase === 'trickDone') g.finishTrick();
+    else botAct(g, g.turn);
+    changed(room, now);
+    save = true;
+  }
+  return save;
+}
+
+/** Something a player asked for. Throws RuleError if it isn't allowed. */
+export function act(room, seat, m, now) {
+  const me = room.seats[seat];
+  me.seen = now;
+  me.away = false;
+  const hostOnly = () => {
+    if (me.token !== hostToken(room)) throw new RuleError('Only the host can do that.');
+  };
+  const inGame = () => { if (!room.game) throw new RuleError("The game hasn't started."); };
+  const inLobby = () => { if (room.game) throw new RuleError('The game has already started.'); };
+
+  switch (m.type) {
+    case 'leave':
+      room.seats[seat] = null;
+      if (room.owner === me.token) room.owner = hostToken(room) ?? null;
+      break;
+    case 'sit':
+      inLobby();
+      if (![0, 1, 2, 3].includes(m.value) || room.seats[m.value]) throw new RuleError('That seat is taken.');
+      room.seats[m.value] = me;
+      room.seats[seat] = null;
+      break;
+    case 'target':
+      inLobby(); hostOnly();
+      if (!RULES.targets.includes(m.value)) throw new RuleError("That isn't a valid winning score.");
+      room.target = m.value;
+      break;
+    case 'pfeffer':
+      inLobby(); hostOnly();
+      if (!RULES.pfefferOptions.includes(m.value)) throw new RuleError("That isn't a valid Pfeffer score.");
+      room.pfeffer = m.value;
+      break;
+    case 'start':
+      inLobby(); hostOnly();
+      room.game = new Game({ target: room.target, pfeffer: room.pfeffer });
+      break;
+    case 'bid': inGame(); room.game.bid(seat, m.value); break;
+    case 'trump': inGame(); room.game.chooseTrump(seat, m.value); break;
+    case 'play': inGame(); room.game.play(seat, m.value); break;
+    case 'next':
+      inGame();
+      // Two people often press this together; the second press is not an error.
+      if (room.game.phase !== 'handOver' || m.value !== room.game.handNo) return;
+      room.game.nextHand();
+      break;
+    case 'lobby':
+      inGame();
+      if (room.game.phase !== 'gameOver') throw new RuleError("The game isn't over yet.");
+      room.game = null;
+      break;
+    default: throw new RuleError("The server didn't understand that.");
+  }
+  changed(room, now);
+}
+
+/** Milliseconds until it's worth checking in for a bot's move, or null. */
+export function waitTime(room, now) {
+  const when = due(room);
+  return when === null ? null : Math.max(0, when - now);
+}
+
+/** Everything one player may see. Tokens and other hands are never included. */
+export function view(room, seat, now) {
+  const host = hostToken(room);
+  return {
+    code: room.code,
+    rev: room.rev,
+    seat,
+    wait: waitTime(room, now),
+    players: room.seats.map((p, i) => ({
+      name: p?.name ?? BOT_NAMES[i],
+      bot: !p,
+      away: Boolean(p?.away),
+      host: Boolean(p && p.token === host),
+    })),
+    target: room.target,
+    targets: RULES.targets,
+    pfeffer: room.pfeffer,
+    pfefferOptions: RULES.pfefferOptions,
+    game: room.game?.view(seat) ?? null,
+  };
 }

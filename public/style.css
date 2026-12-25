@@ -147,3 +147,4 @@ dialog form{margin-top:18px}
 @media(max-width:600px){.player.west,.player.east{top:24%}.trick{top:62%}}
 @media(max-width:600px) and (min-height:700px){.trick{--cw:74px}}
 @media(max-height:560px){.bids .btn{min-width:42px}}
+.finding{margin:auto;font-size:20px}
