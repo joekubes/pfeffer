@@ -54,7 +54,7 @@ test('Pfeffer ends the bidding, sits partner out and scores 12', () => {
   assert.equal(g.sittingOut, 2);
   while (g.phase !== 'handOver') g.phase === 'trickDone' ? g.finishTrick() : botAct(g, g.turn);
   assert.deepEqual(g.tricks, [6, 0]);
-  assert.deepEqual(g.scores, [12, 0]);
+  assert.deepEqual(g.scores, [12, -5]);
 });
 
 function scored(bid, tricks, scores = [0, 0], pfeffer = 12) {
@@ -69,11 +69,13 @@ function scored(bid, tricks, scores = [0, 0], pfeffer = 12) {
 test('scoring: made, set, failed Pfeffer, and bidder wins a tie at the target', () => {
   assert.deepEqual(scored(3, [4, 2]).scores, [4, 2]);
   assert.deepEqual(scored(5, [4, 2]).scores, [-5, 2]);
-  assert.deepEqual(scored(6, [6, 0]).scores, [6, 0]);
+  assert.deepEqual(scored(6, [6, 0]).scores, [6, -5]);
   assert.deepEqual(scored(PFEFFER, [5, 1]).scores, [-5, 1]);
   assert.deepEqual(scored(2, [1, 5]).scores, [-5, 5]);
-  assert.deepEqual(scored(PFEFFER, [6, 0]).scores, [12, 0]);
-  assert.deepEqual(scored(PFEFFER, [6, 0], [0, 0], 10).scores, [10, 0]);
+  assert.deepEqual(scored(PFEFFER, [6, 0]).scores, [12, -5]);
+  assert.deepEqual(scored(PFEFFER, [6, 0], [0, 0], 10).scores, [10, -5]);
+  assert.deepEqual(scored(4, [6, 0]).scores, [6, -5]);
+  assert.deepEqual(scored(4, [0, 6]).scores, [-5, 6], 'only 5 back, not 10');
   assert.equal(scored(3, [4, 2], [30, 31]).winner, 0);
   assert.equal(scored(5, [4, 2], [30, 31]).winner, 1);
 });

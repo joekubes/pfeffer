@@ -11,6 +11,7 @@ export const RULES = {
   defaultPfeffer: 12,
   openingBid: 4, // lowest bid allowed, even for a stuck dealer
   missPenalty: 5, // lost for missing any bid, Pfeffer included
+  sweptPenalty: 5, // lost by the other team for taking no tricks
 };
 
 export class RuleError extends Error {}
@@ -126,7 +127,8 @@ export class Game {
     const { seat, bid } = this.contract;
     const team = teamOf(seat);
     const made = this.tricks[team] >= Math.min(bid, 6);
-    const points = [...this.tricks]; // defenders always score their tricks
+    // The other team scores its tricks, or goes back if it took none.
+    const points = this.tricks.map((n) => n || -RULES.sweptPenalty);
     if (!made) points[team] = -RULES.missPenalty;
     else if (bid === PFEFFER) points[team] = this.pfeffer;
     this.scores = this.scores.map((s, i) => s + points[i]);
