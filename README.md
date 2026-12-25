@@ -32,13 +32,14 @@ Refreshing or reopening the link returns you to your seat. After 20 seconds away
 
 ## Code
 
-- `public/`: the website, with no build step
+- `public/`: the website
+- `build.js`: packs the website into one page in `dist/`, so an update can never load half-old and half-new. Wrangler runs it for you
 - `public/engine.js`: rules and scoring
 - `public/bot.js`: computer players, which see only what a person in that seat would
 - `public/room.js`: seats, hosting, and when bots move
 - `public/online.js`: the browser's connection to an online table
 - `public/solo.js`: runs a table in the browser, for one person or several sharing the device
-- `public/sw.js`: keeps a copy of the site on the device. Add any new file in `public/` to its list
+- `public/sw.js`: keeps a copy of the site on the device. Add any new image or font to its list, and to the one in `build.js`
 - `worker/index.js`: starts and joins tables
 - `worker/table.js`: one live table (a Cloudflare Durable Object), which saves after every move and sleeps when idle
 

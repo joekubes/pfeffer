@@ -4,7 +4,8 @@
   "main": "worker/index.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
-  "assets": { "directory": "public" },
+  "build": { "command": "node build.js", "watch_dir": "public" },
+  "assets": { "directory": "dist" },
   "durable_objects": { "bindings": [{ "name": "TABLES", "class_name": "Table" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Table"] }]
 }

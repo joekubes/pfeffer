@@ -1,16 +1,18 @@
 // Keeps a copy of the site so it opens with no connection.
 // Always prefers the live version, so updates show up on the next visit.
-const CACHE = 'pfeffer';
+const CACHE = 'pfeffer-2';
 const FILES = [
-  '/', '/app.js', '/solo.js', '/online.js', '/room.js', '/engine.js', '/bot.js', '/cards.js', '/style.css',
-  '/slab.woff2', '/manifest.webmanifest', '/icon-180.png', '/icon-192.png', '/icon-512.png',
+  '/', '/slab.woff2', '/manifest.webmanifest', '/icon-180.png', '/icon-192.png', '/icon-512.png',
 ];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));
 });
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('activate', (e) => e.waitUntil((async () => {
+  for (const name of await caches.keys()) if (name !== CACHE) await caches.delete(name);
+  await self.clients.claim();
+})()));
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
@@ -25,6 +27,6 @@ self.addEventListener('fetch', (e) => {
     if (!stored) return live;
     // On a bad signal, stop waiting after three seconds.
     const slow = new Promise((r) => setTimeout(r, 3000, stored));
-    return Promise.race([live.catch(() => stored), slow]);
+    return Promise.race([live.then((r) => (r.ok ? r : stored), () => stored), slow]);
   })());
 });

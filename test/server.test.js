@@ -40,7 +40,7 @@ test('a full online game on the Cloudflare runtime', { timeout: 60_000 }, async 
     ['dev', '--port', String(PORT), '--var', 'PACE:0', '--persist-to', dir, '--show-interactive-dev-session=false'],
     { detached: true, stdio: 'ignore', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } });
   t.after(() => { process.kill(-proc.pid); rmSync(dir, { recursive: true, force: true }); });
-  await waitFor(() => fetch(`${base}/cards.js`).then((r) => r.ok, () => new Promise((r) => setTimeout(r, 200, false))), 'the server');
+  await waitFor(() => fetch(`${base}/`).then((r) => r.ok, () => new Promise((r) => setTimeout(r, 200, false))), 'the server');
 
   const a = await sit(await post('/api/create', { name: 'Ann' }));
   let b = await sit(await post('/api/join', { code: a.code.toLowerCase(), name: 'Bo' }));
