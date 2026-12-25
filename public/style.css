@@ -166,3 +166,5 @@ dialog form{margin-top:18px}
 #person label{margin-top:14px}
 #person .row{flex-wrap:wrap;margin-top:16px}
 #person .btn:not(.main){background:#f1e4dc}
+.peek{justify-content:center;flex-wrap:wrap}
+#person-move:empty{display:none}

@@ -30,7 +30,7 @@ export function open(code, token, on) {
       clearTimeout(pongTimer);
       if (closed || sock !== ws || e.data === 'pong') return;
       const m = JSON.parse(e.data);
-      if (m.state) { tries = 0; on.state(m.state); }
+      if (m.state) { tries = 0; on.views([m.state, ...(m.others ?? [])]); }
       else if (m.error) on.error(m.error);
       else if (m.gone) on.gone(m.gone);
     };

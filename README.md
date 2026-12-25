@@ -16,6 +16,8 @@ Needs Node 22 or later. Run `npm install`, then `npm run dev`, and open the addr
 
 Choose **Set up a game** under "Play on this device". Play alone with bots, or add up to four people and pass the device around: each person taps to show their cards when it's their turn. The game runs and saves on the device. Open the site once with a connection first; after that it opens without one, and you can add it to your home screen.
 
+People can also share a device at an online table. In the lobby, tap **Add someone on this device**. Everyone else joins from their own phone as usual.
+
 ## House rules
 
 - Each player bids once, starting left of the dealer. The lowest bid is 4, and each bid must beat the last one. If all pass, the dealer must bid at least 4.
@@ -39,6 +41,7 @@ Refreshing or reopening the link returns you to your seat. After 20 seconds away
 - `public/room.js`: seats, hosting, and when bots move
 - `public/online.js`: the browser's connection to an online table
 - `public/solo.js`: runs a table in the browser, for one person or several sharing the device
+- `public/sharing.js`: what to show, and hide, when several people share a device
 - `public/sw.js`: keeps a copy of the site on the device. Add any new image or font to its list, and to the one in `build.js`
 - `worker/index.js`: starts and joins tables
 - `worker/table.js`: one live table (a Cloudflare Durable Object), which saves after every move and sleeps when idle

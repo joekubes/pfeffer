@@ -1,5 +1,6 @@
 import * as solo from './solo.js';
 import * as online from './online.js';
+import { present } from './sharing.js';
 import { SUITS, NO_TRUMP, PFEFFER, teamOf, partnerOf, trickWinner, sortHand } from './cards.js';
 
 const $ = (id) => document.getElementById(id);
@@ -22,6 +23,8 @@ const store = {
 let state = null;        // last state from the server
 let link = null;         // our connection to a table: { code, send, close }
 let connected = false;
+let latest = null;       // what each person on this device may see
+let holder = null;       // seat of whoever has the device and is showing their cards
 let busy = false;        // sent a move, waiting to hear back
 let shownTrick = [];     // cards already on the table, so only new ones animate
 let shownHand = 0;
@@ -32,6 +35,13 @@ let form = {
 
 /* ---------- connection ---------- */
 
+/** Show one person's cards, or nobody's. */
+function hold(seat) {
+  holder = seat;
+  state = present(latest, holder, state.seat);
+  render();
+}
+
 /** Address of a table, so a refresh comes back to it. */
 const linkTo = (code) => (code === solo.CODE ? '?solo' : `?room=${code}`);
 
@@ -41,9 +51,12 @@ function sitDown(code, token) {
   store.set(`pfeffer.${code}`, token);
   history.replaceState(null, '', linkTo(code));
   const mine = (code === solo.CODE ? solo : online).open(code, token, {
-    state(next) {
+    views(next) {
       if (link !== mine) return;
-      state = next;
+      // Nobody sees a new hand until they ask to.
+      if (next[0].game?.handNo !== latest?.[0].game?.handNo) holder = null;
+      latest = next;
+      state = present(latest, holder, state?.seat);
       connected = true;
       busy = false;
       render();
@@ -74,12 +87,14 @@ function sitDown(code, token) {
   mine.start();
 }
 
-const myTurn = () => Boolean(state?.game && state.game.turn === state.seat
+const myTurn = () => Boolean(state?.game && state.mine.includes(state.game.turn)
   && ['bidding', 'trump', 'playing'].includes(state.game.phase));
 
 function goHome() {
   link?.close();
   link = null;
+  latest = null;
+  holder = null;
   state = null;
   connected = false;
   busy = false;
@@ -152,15 +167,15 @@ function lobby() {
   const local = code === solo.CODE;
   const chair = (i) => {
     const p = players[i];
-    if (local) {
-      return `<button class="chair ${p.bot ? 'open' : 'me'}" data-act="person" data-v="${i}" data-k="sit${i}">
-        <b>${p.bot ? 'Bot' : esc(p.name)}</b><span>${p.bot ? 'Add a person' : 'Change'}</span></button>`;
-    }
+    const here = state.mine.includes(i);
+    const button = (cls, act, name, note) => `<button class="chair ${cls}" data-act="${act}" data-v="${i}" data-k="sit${i}"><b>${esc(name)}</b><span>${note}</span></button>`;
     if (p.bot) {
-      return `<button class="chair open" data-act="sit" data-v="${i}" data-k="sit${i}"><b>Empty</b><span>Sit here</span></button>`;
+      if (local) return button('open', 'person', 'Bot', 'Add a person');
+      return button('open', state.shared ? 'person' : 'sit', 'Empty', state.shared ? 'Choose' : 'Sit here');
     }
-    const notes = [i === me && 'You', p.host && 'Host', p.away && 'Away'].filter(Boolean).join(', ');
-    return `<div class="chair ${i === me ? 'me' : ''} ${p.away ? 'away' : ''}"><b>${esc(p.name)}</b><span>${notes || 'Ready'}</span></div>`;
+    if (here && (local || state.shared)) return button('me', 'person', p.name, local ? 'Change' : 'This device');
+    const notes = [here && 'You', p.host && 'Host', p.away && 'Away'].filter(Boolean).join(', ');
+    return `<div class="chair ${here ? 'me' : ''} ${p.away ? 'away' : ''}"><b>${esc(p.name)}</b><span>${notes || 'Ready'}</span></div>`;
   };
   const choice = (act, label, options, current) => `<div class="targets" role="group" aria-label="${label}">
       <span>${label}</span>
@@ -175,6 +190,7 @@ function lobby() {
     <div class="teams">
       ${[0, 1].map((t) => `<section><h2>Team ${t + 1}</h2>${chair(t)}${chair(t + 2)}</section>`).join('')}
     </div>
+    ${!local && bots ? '<button class="link" data-act="addHere" data-k="addHere">Add someone on this device</button>' : ''}
     ${choice('target', 'Play to', state.targets, state.target)}
     ${choice('pfeffer', 'Pfeffer scores', state.pfefferOptions, state.pfeffer)}
     ${isHost
@@ -224,7 +240,7 @@ function resultHTML(g) {
 function actionsHTML(g) {
   if (g.turn !== g.seat || !connected) return '';
   if (state.pass) {
-    return `<button class="btn main wide show" data-act="show" data-k="show">I'm ${esc(nameOf(g.turn))}. Show my cards</button>`;
+    return `<button class="btn main wide show" data-act="show" data-v="${g.turn}" data-k="show">I'm ${esc(nameOf(g.turn))}. Show my cards</button>`;
   }
   if (g.phase === 'bidding') {
     const b = (v, label, ok) => `<button class="btn ${v === PFEFFER ? 'pf' : ''} ${v ? '' : 'pass'}" data-act="bid" data-v="${v}" data-k="b${v}" ${ok && !busy ? '' : 'disabled'}>${label}</button>`;
@@ -235,6 +251,13 @@ function actionsHTML(g) {
     return `<div class="trumps">${[...SUITS, NO_TRUMP].map((s) => `<button class="btn ${s === NO_TRUMP ? '' : 'big'}" aria-label="${SUIT_NAME[s]}" data-act="trump" data-v="${s}" data-k="s${s}" ${busy ? 'disabled' : ''}>${s === NO_TRUMP ? 'No trump' : suitHTML(s)}</button>`).join('')}</div>`;
   }
   return '';
+}
+
+/** On a shared device, a way to look at your cards while other people play. */
+function peekHTML(g) {
+  if (!state.shared || state.pass || state.code === solo.CODE || g.turn === g.seat && !state.hidden) return '';
+  if (!state.hidden) return '<button class="link" data-act="hide" data-k="peek">Hide cards</button>';
+  return `<div class="row peek">${state.mine.map((i) => `<button class="btn" data-act="show" data-v="${i}" data-k="peek${i}">Show ${esc(nameOf(i))}'s cards</button>`).join('')}</div>`;
 }
 
 function table() {
@@ -286,7 +309,7 @@ function table() {
     </div>
     <div class="mine ${active === me ? 'turn' : ''}">
       ${over ? '' : `<p class="status">${connected ? esc(statusText(g)) : 'Reconnecting…'}${g.dealer === me ? '<span class="dealer" title="Dealer" role="img" aria-label="Dealer">D</span>' : ''}</p>`}
-      ${actionsHTML(g)}
+      ${actionsHTML(g)}${over ? '' : peekHTML(g)}
       <div class="hand ${g.sittingOut === me ? 'dim' : ''}">${hand}</div>
     </div>
     <footer><button class="link" data-act="rules">Rules</button><button class="link" data-act="leave">Leave</button>
@@ -356,20 +379,30 @@ const actions = {
   soloNew: () => sitDown(solo.CODE, solo.create(form.name)),
   leave: () => {
     if (state.code === solo.CODE) { goHome(); return; } // saved, to continue later
-    if (state.game && state.game.phase !== 'gameOver' && !confirm('Leave this game? A bot will take your seat.')) return;
+    if (state.game && state.game.phase !== 'gameOver' && !confirm(state.shared ? 'Leave this game? Bots will take over for everyone on this device.' : 'Leave this game? A bot will take your seat.')) return;
     store.del(`pfeffer.${state.code}`);
     link.send({ type: 'leave' }); // if this doesn't arrive, they'll show as away
     goHome();
   },
   person: (v) => {
     const p = state.players[v];
+    const local = state.code === solo.CODE;
     personSeat = +v;
-    $('person-h').textContent = p.bot ? 'Add a person' : 'Change this person';
+    $('person-h').textContent = p.bot ? (local ? 'Add a person' : 'Add someone on this device') : 'Change this person';
     $('person-name').value = p.bot || p.name === 'You' ? '' : p.name;
-    $('person-remove').hidden = p.bot || state.players.filter((x) => !x.bot).length < 2;
+    $('person-save').textContent = p.bot ? 'Add' : 'Save';
+    $('person-remove').textContent = local ? 'Use a bot instead' : 'Remove';
+    $('person-remove').hidden = p.bot || !state.shared;
+    $('person-move').innerHTML = p.bot && state.mine.length ? state.mine.map((i) =>
+      `<button class="btn" value="move${i}">Move ${esc(state.players[i].name === 'You' ? 'me' : state.players[i].name)} here</button>`).join('') : '';
     $('person').showModal();
   },
-  show: () => move({ type: 'show' }),
+  addHere: () => {
+    const free = [partnerOf(state.seat), 0, 1, 2, 3].find((i) => state.players[i].bot);
+    if (free !== undefined) actions.person(free);
+  },
+  show: (v) => hold(+v),
+  hide: () => hold(null),
   sit: (v) => move({ type: 'sit', value: +v }),
   target: (v) => move({ type: 'target', value: +v }),
   pfeffer: (v) => move({ type: 'pfeffer', value: +v }),
@@ -388,7 +421,8 @@ app.addEventListener('click', (e) => {
 $('person').addEventListener('submit', (e) => {
   const how = e.submitter?.value;
   const name = $('person-name').value.trim();
-  if (how === 'remove') move({ type: 'remove', value: personSeat });
+  if (how?.startsWith('move')) move({ type: 'sit', value: personSeat, from: +how.slice(4) });
+  else if (how === 'remove') move({ type: 'remove', value: personSeat });
   else if (how === 'save') {
     if (name) move({ type: 'person', value: personSeat, name: name.slice(0, 14) });
     else { e.preventDefault(); $('person-name').focus(); }

@@ -18,7 +18,7 @@ export function newRoom(code) {
     code,
     rev: 0,
     at: 0, // when the game last changed; paces the bots
-    seats: [null, null, null, null], // { name, token, left, away }; left = when they disconnected, or null
+    seats: [null, null, null, null], // { name, token, left, away }; people sharing a device share its token
     owner: null, // token of whoever created the table
     target: RULES.defaultTarget,
     pfeffer: RULES.defaultPfeffer,
@@ -31,7 +31,8 @@ export function loadRoom(data) {
   return { ...data, game: data.game && Game.from(data.game) };
 }
 
-export const seatOf = (room, token) => (token ? room.seats.findIndex((p) => p?.token === token) : -1);
+/** Seats of everyone on the device with this token. */
+export const seatsOf = (room, token) => (token ? [0, 1, 2, 3].filter((i) => room.seats[i]?.token === token) : []);
 
 /** Token of whoever can start the game: the owner, or a stand-in while they're away. */
 function hostToken(room) {
@@ -50,25 +51,24 @@ export function join(room, name, now) {
   if (seat < 0) throw new RuleError('That table is full.');
   const token = crypto.randomUUID();
   room.seats[seat] = { name: cleanName(name), token, left: now, away: false };
-  if (seatOf(room, room.owner) < 0) room.owner = token;
+  if (!seatsOf(room, room.owner).length) room.owner = token;
   changed(room, now);
   return token;
 }
 
-/** Put someone in a particular seat, already here. For people sharing a device. */
-export function addPerson(room, seat, name) {
-  room.seats[seat] = { name: cleanName(name), token: crypto.randomUUID(), left: null, away: false };
+/** Put someone in a particular seat, on a device that's already here. */
+export function addPerson(room, seat, name, token) {
+  room.seats[seat] = { name: cleanName(name), token, left: null, away: false };
   room.rev++;
 }
 
-export function connect(room, seat) {
-  room.seats[seat].left = null;
-  room.seats[seat].away = false;
+export function connect(room, token) {
+  for (const i of seatsOf(room, token)) Object.assign(room.seats[i], { left: null, away: false });
   room.rev++;
 }
 
-export function disconnect(room, seat, now) {
-  room.seats[seat].left = now;
+export function disconnect(room, token, now) {
+  for (const i of seatsOf(room, token)) room.seats[i].left = now;
   room.rev++;
 }
 
@@ -106,25 +106,45 @@ export function step(room, now) {
   return true;
 }
 
-/** Something a player asked for. Throws RuleError if it isn't allowed. */
-export function act(room, seat, m, now) {
-  const me = room.seats[seat];
+/** Something asked for by the device with this token. Throws RuleError if it isn't allowed. */
+export function act(room, token, m, now) {
+  const mine = seatsOf(room, token);
+  // Moves are for whichever of this device's people has the turn.
+  const seat = mine.includes(room.game?.turn) ? room.game.turn : mine[0];
   const hostOnly = () => {
-    if (me.token !== hostToken(room)) throw new RuleError('Only the host can do that.');
+    if (token !== hostToken(room)) throw new RuleError('Only the host can do that.');
   };
   const inGame = () => { if (!room.game) throw new RuleError("The game hasn't started."); };
   const inLobby = () => { if (room.game) throw new RuleError('The game has already started.'); };
+  const freeSeat = (i) => {
+    if (![0, 1, 2, 3].includes(i) || room.seats[i]) throw new RuleError('That seat is taken.');
+  };
 
   switch (m.type) {
     case 'leave':
-      room.seats[seat] = null;
-      if (room.owner === me.token) room.owner = hostToken(room) ?? null;
+      for (const i of mine) room.seats[i] = null;
+      if (room.owner === token) room.owner = hostToken(room) ?? null;
       break;
-    case 'sit':
+    case 'sit': { // move one of this device's people
+      inLobby(); freeSeat(m.value);
+      const from = mine.includes(m.from) ? m.from : mine[0];
+      room.seats[m.value] = room.seats[from];
+      room.seats[from] = null;
+      break;
+    }
+    case 'person': // add someone on this device, or rename them
       inLobby();
-      if (![0, 1, 2, 3].includes(m.value) || room.seats[m.value]) throw new RuleError('That seat is taken.');
-      room.seats[m.value] = me;
-      room.seats[seat] = null;
+      if (mine.includes(m.value)) room.seats[m.value].name = cleanName(m.name);
+      else {
+        freeSeat(m.value);
+        if (room.seats[mine[0]].name === 'You') room.seats[mine[0]].name = 'Player 1';
+        addPerson(room, m.value, m.name, token);
+      }
+      break;
+    case 'remove':
+      inLobby();
+      if (!mine.includes(m.value) || mine.length < 2) throw new RuleError("You can't remove that person.");
+      room.seats[m.value] = null;
       break;
     case 'target':
       inLobby(); hostOnly();
@@ -179,3 +199,6 @@ export function view(room, seat) {
     game: room.game?.view(seat) ?? null,
   };
 }
+
+/** What each person on a device may see, one view per person. */
+export const views = (room, token) => seatsOf(room, token).map((seat) => view(room, seat));

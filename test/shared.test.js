@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setPace } from '../public/room.js';
+import { present } from '../public/sharing.js';
 import { create, open, CODE } from '../public/solo.js';
 
 test('people sharing a device never see each other\'s cards, and can finish a game', async () => {
@@ -8,7 +9,13 @@ test('people sharing a device never see each other\'s cards, and can finish a ga
   const token = create('');
   let s;
   let wake = () => {};
-  const link = open(CODE, token, { state: (v) => { s = v; wake(); }, error: assert.fail, gone: assert.fail });
+  let latest;
+  let holder = null;
+  const hold = (seat) => { holder = seat; s = present(latest, holder); };
+  const link = open(CODE, token, { views: (v) => {
+    if (v[0].game?.handNo !== latest?.[0].game?.handNo) holder = null;
+    latest = v; s = present(v, holder); wake();
+  }, error: assert.fail, gone: assert.fail });
   link.start();
   assert.equal(s.shared, false);
   link.send({ type: 'person', value: 1, name: 'Bo' });
@@ -24,7 +31,7 @@ test('people sharing a device never see each other\'s cards, and can finish a ga
     if (s.pass) {
       assert.deepEqual([g.hand, g.legal], [[], []]);
       assert.equal(g.seat, g.turn);
-      link.send({ type: 'show' });
+      hold(g.turn);
       passes++;
       lastShown = s.game.seat;
       assert.equal(s.pass, false);

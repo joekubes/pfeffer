@@ -4,7 +4,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { RuleError } from '../public/engine.js';
 import {
-  newRoom, loadRoom, seatOf, join, connect, disconnect, act, step, nextStep, view, setPace,
+  newRoom, loadRoom, seatsOf, join, connect, disconnect, act, step, nextStep, views, setPace,
 } from '../public/room.js';
 
 const CHECK_EVERY = 60_000; // look for connections that died without closing
@@ -57,17 +57,17 @@ export class Table extends DurableObject {
 
     const info = ws.deserializeAttachment();
     const hello = !info.token;
-    const seat = this.room ? seatOf(this.room, hello ? m.token : info.token) : -1;
-    if (seat < 0) {
+    const token = hello ? m.token : info.token;
+    if (!this.room || !seatsOf(this.room, token).length) {
       send(ws, { gone: this.room ? 'You no longer have a seat at that table.' : 'No table has that code.' });
       ws.close(1000, 'No seat');
       return;
     }
     try {
       if (hello) {
-        ws.serializeAttachment({ ...info, token: m.token });
-        connect(this.room, seat);
-      } else act(this.room, seat, m, Date.now());
+        ws.serializeAttachment({ ...info, token });
+        connect(this.room, token);
+      } else act(this.room, token, m, Date.now());
       await this.changed();
     } catch (e) {
       if (!(e instanceof RuleError)) console.error(e);
@@ -78,12 +78,11 @@ export class Table extends DurableObject {
   async webSocketClose(ws) { await this.dropped(ws); }
   async webSocketError(ws) { await this.dropped(ws); }
 
-  /** A connection ended. The player is only away if they have no other one open. */
+  /** A connection ended. Its people are only away if they have no other one open. */
   async dropped(ws) {
     const { token } = ws.deserializeAttachment() ?? {};
-    const seat = this.room ? seatOf(this.room, token) : -1;
-    if (seat < 0 || this.sockets().some((s) => s !== ws && s.deserializeAttachment()?.token === token)) return;
-    disconnect(this.room, seat, Date.now());
+    if (!this.room || !seatsOf(this.room, token).length || this.sockets().some((s) => s !== ws && s.deserializeAttachment()?.token === token)) return;
+    disconnect(this.room, token, Date.now());
     await this.changed();
   }
 
@@ -113,8 +112,8 @@ export class Table extends DurableObject {
     await this.setAlarm();
     for (const ws of this.sockets()) {
       const { token } = ws.deserializeAttachment();
-      const seat = seatOf(this.room, token);
-      if (seat >= 0) send(ws, { state: view(this.room, seat) });
+      const [state, ...others] = views(this.room, token);
+      if (state) send(ws, { state, others }); // others: more people sharing that device
     }
   }
 
