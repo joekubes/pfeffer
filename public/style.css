@@ -71,9 +71,10 @@ header{background:var(--rail);display:grid;grid-template-columns:1fr auto 1fr;al
 .score{display:grid;grid-template-columns:auto 1fr;column-gap:8px;align-items:baseline;line-height:1.15}
 .score b{font:400 28px/1 Slab,Georgia,serif}
 .score:last-child{justify-items:end;grid-template-columns:1fr auto}
-.pips{grid-column:1/-1;display:flex;gap:4px;margin-top:5px}
-.pips i{width:9px;height:9px;border-radius:50%;background:#64403a}
-.pips .won{background:var(--glow)}
+.tricks{grid-column:1/-1;justify-self:start;margin-top:5px;padding:2px 10px;border-radius:99px;background:#64403a;font-size:15px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.score:last-child .tricks{justify-self:end}
+.tricks strong{font-size:18px}
+.tricks.some{background:var(--glow);color:var(--ink)}
 .contract{text-align:center;line-height:1.15;background:var(--paper);color:var(--ink);border-radius:10px;padding:6px 14px;font-size:20px}
 .contract small{display:block;font-size:13px;color:#7a5a50}
 .felt{flex:1;min-height:0;position:relative;width:min(100%,900px);margin-inline:auto}
@@ -156,3 +157,5 @@ dialog form{margin-top:18px}
 /* Netlify puts a badge in the bottom right corner on free plans, so keep controls clear of it. */
 @media(max-width:600px){.wide-only{display:none}}
 .home,.lobby{padding-bottom:84px}
+/* Sideways phones: partner's name sits beside the cards instead of over them. */
+@media(max-height:560px){.player.north{left:27%}.trick{top:49%}}

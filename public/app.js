@@ -299,7 +299,7 @@ function table() {
   };
 
   const score = (t) => `<div class="score"><span>${t === us ? 'Us' : 'Them'}</span><b>${String(g.scores[t]).replace('-', '−')}</b>
-    <span class="pips" role="img" aria-label="${g.tricks[t]} tricks">${[0, 1, 2, 3, 4, 5].map((i) => `<i class="${i < g.tricks[t] ? 'won' : ''}"></i>`).join('')}</span></div>`;
+    <span class="tricks ${g.tricks[t] ? 'some' : ''}"><strong>${g.tricks[t]}</strong> ${g.tricks[t] === 1 ? 'trick' : 'tricks'}</span></div>`;
 
   const contract = g.trump
     ? `<b>${bidName(g.contract.bid)}</b> ${suitHTML(g.trump)}<small>${esc(nameOf(g.contract.seat))}</small>`
