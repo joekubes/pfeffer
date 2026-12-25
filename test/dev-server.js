@@ -24,7 +24,7 @@ const { port } = await blobs.start();
 const url = `http://localhost:${port}`;
 setEnvironmentContext({ siteID: 'dev', token: 'dev', edgeURL: url, uncachedEdgeURL: url });
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const PORT = process.env.PORT || 8888;
 http.createServer(async (req, res) => {
   const u = new URL(req.url, `http://localhost:${PORT}`);

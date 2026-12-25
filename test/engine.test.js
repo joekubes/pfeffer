@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, RuleError } from '../src/engine.js';
-import { botAct } from '../src/bot.js';
+import { Game, RuleError } from '../public/engine.js';
+import { botAct } from '../public/bot.js';
 import { PFEFFER, legalCards, trickWinner, suitOf } from '../public/cards.js';
 
 const DECK = [

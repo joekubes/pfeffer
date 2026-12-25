@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { newRoom, loadRoom, join, act, tick, view, AWAY_AFTER } from '../src/room.js';
+import { newRoom, loadRoom, join, act, tick, view, AWAY_AFTER } from '../public/room.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

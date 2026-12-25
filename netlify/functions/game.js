@@ -2,8 +2,8 @@
 // POST /api/game  { type, code, token, value }  create, join, or make a move
 import { getStore } from '@netlify/blobs';
 import { randomInt, randomUUID } from 'node:crypto';
-import { RuleError } from '../../src/engine.js';
-import { newRoom, loadRoom, seatOf, join, act, tick, view, waitTime } from '../../src/room.js';
+import { RuleError } from '../../public/engine.js';
+import { newRoom, loadRoom, seatOf, join, act, tick, view, waitTime } from '../../public/room.js';
 
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels, so codes don't spell words
 const newCode = () => Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join('');

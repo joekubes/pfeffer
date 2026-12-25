@@ -10,6 +10,10 @@ In Netlify, choose **Add new project**, import this repository, and deploy. `net
 
 Needs Node 20 or later. Run `npm install`, then `npm run dev`, and open http://localhost:8888. Run the tests with `npm test`.
 
+## Play offline
+
+Choose **Play with bots** on the home page. The game runs and saves on your device. Open the site once with a connection first; after that it opens without one, and you can add it to your home screen.
+
 ## House rules
 
 - Each player bids once, starting left of the dealer. A bid must beat the last one. If all pass, the dealer must bid.
@@ -18,7 +22,7 @@ Needs Node 20 or later. Run `npm install`, then `npm run dev`, and open http://l
 - Making a bid scores one point per trick taken. Making Pfeffer scores 10 or 12, chosen by the host. Missing any bid, Pfeffer included, loses 5. Defenders always score their tricks.
 - Games go to 21, 32 or 42. If both teams get there on the same hand, the bidders win.
 
-Points and winning scores are in `RULES` at the top of `src/engine.js`. If you change them, update the rules text in `public/index.html` too.
+Points and winning scores are in `RULES` at the top of `public/engine.js`. If you change them, update the rules text in `public/index.html` too.
 
 ## Dropped players
 
@@ -28,9 +32,11 @@ Refreshing or reopening the link returns you to your seat. After about 45 second
 
 - `public/`: the website, with no build step
 - `netlify/functions/game.js`: the server, which saves each table in Netlify Blobs
-- `src/room.js`: seats, hosting, and bot timing
-- `src/engine.js`: rules and scoring
-- `src/bot.js`: computer players, which see only what a person in that seat would
+- `public/room.js`: seats, hosting, and bot timing
+- `public/engine.js`: rules and scoring
+- `public/bot.js`: computer players, which see only what a person in that seat would
+- `public/solo.js`: runs a table in the browser, for playing without a connection
+- `public/sw.js`: keeps a copy of the site on the device. Add any new file in `public/` to its list
 
 Nothing runs between requests. Each browser checks in about once a second, and less often when the table is quiet. Those check-ins also move the bots along. Finished tables stay in Blobs until you delete them.
 

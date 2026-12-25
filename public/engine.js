@@ -1,8 +1,8 @@
 // Pure Pfeffer rules: no networking and no timers.
-import { randomInt } from 'node:crypto';
+// Runs on the server for online tables and in the browser for solo ones.
 import {
   SUITS, RANKS, NO_TRUMP, PFEFFER, teamOf, partnerOf, trickWinner, legalCards,
-} from '../public/cards.js';
+} from './cards.js';
 
 export const RULES = {
   targets: [21, 32, 42],
@@ -14,6 +14,14 @@ export const RULES = {
 
 export class RuleError extends Error {}
 const must = (ok, msg) => { if (!ok) throw new RuleError(msg); };
+
+/** Fair whole number from 0 up to (not including) n. */
+function randomInt(n) {
+  const limit = Math.floor(2 ** 32 / n) * n;
+  const buf = new Uint32Array(1);
+  do crypto.getRandomValues(buf); while (buf[0] >= limit);
+  return buf[0] % n;
+}
 
 function shuffledDeck() {
   const deck = SUITS.flatMap((s) => RANKS.map((r) => r + s));

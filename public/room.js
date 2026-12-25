@@ -1,11 +1,11 @@
 // One table, as plain data that can be saved as JSON between requests.
 // Nothing runs between requests, so bots move when somebody's browser checks in:
 // tick() takes the next automatic step if enough time has passed.
-import { randomUUID } from 'node:crypto';
+// Solo tables use the same code, saved in the browser instead of on the server.
 import { Game, RULES, RuleError } from './engine.js';
 import { botAct } from './bot.js';
 
-const PACE = Number(process.env.PACE ?? 1); // tests set this near 0
+const PACE = Number(globalThis.process?.env?.PACE ?? 1); // tests set this near 0
 const BOT_DELAY = 900 * PACE;
 const TRICK_PAUSE = 2200 * PACE;
 export const AWAY_AFTER = 45_000; // no check-in for this long: a bot plays for them
@@ -50,7 +50,7 @@ export function join(room, name, now) {
   let seat = room.seats.findIndex((p) => !p);
   if (seat < 0) seat = room.seats.findIndex((p) => now - p.seen > SEAT_HOLD);
   if (seat < 0) throw new RuleError('That table is full.');
-  const token = randomUUID();
+  const token = crypto.randomUUID();
   room.seats[seat] = { name: cleanName(name), token, seen: now, away: false };
   if (seatOf(room, room.owner) < 0) room.owner = token;
   changed(room, now);

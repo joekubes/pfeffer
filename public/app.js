@@ -1,3 +1,4 @@
+import * as solo from './solo.js';
 import { SUITS, NO_TRUMP, PFEFFER, teamOf, partnerOf, trickWinner, sortHand } from './cards.js';
 
 const $ = (id) => document.getElementById(id);
@@ -33,6 +34,7 @@ let form = {
 /* ---------- connection ---------- */
 
 async function api(body) {
+  if (body.code === solo.CODE) return solo.api(body);
   const r = body.type
     ? await fetch('/api/game', { method: 'POST', body: JSON.stringify(body) })
     : await fetch(`/api/game?code=${body.code}&rev=${state?.rev ?? ''}`, { headers: { 'x-token': body.token } });
@@ -48,11 +50,14 @@ function take(next) {
   render();
 }
 
+/** Address of a table, so a refresh comes back to it. */
+const linkTo = (code) => (code === solo.CODE ? '?solo' : `?room=${code}`);
+
 function sitDown({ token, state: next }) {
   session = { code: next.code, token };
   online = true;
   store.set(`pfeffer.${next.code}`, token);
-  history.replaceState(null, '', `?room=${next.code}`);
+  history.replaceState(null, '', linkTo(next.code));
   take(next);
   schedule(next.wait);
 }
@@ -96,7 +101,7 @@ function dropSeat(msg) {
   store.del(`pfeffer.${session.code}`);
   const { code } = session;
   goHome();
-  form.code = code;
+  if (code !== solo.CODE) form.code = code;
   render();
   toast(msg);
 }
@@ -177,6 +182,13 @@ function home() {
       <p class="or">or</p>
       <button type="button" class="btn ${invited ? '' : 'main'} wide" data-act="create" ${busy ? 'disabled' : ''}>Start a new table</button>
     </form>
+    <section class="solo">
+      <h2>Play solo</h2>
+      <p>You and three bots, on this device. Works without a connection.</p>
+      ${solo.saved() ? `<button class="btn wide" data-act="soloResume" data-k="solo">Continue solo game</button>
+      <button class="link" data-act="soloNew">Start over</button>`
+    : '<button class="btn wide" data-act="soloNew" data-k="solo">Play with bots</button>'}
+    </section>
     <button class="link" data-act="rules">How to play</button>
   </div>`;
 }
@@ -199,9 +211,10 @@ function lobby() {
         data-act="${act}" data-v="${n}" data-k="${act}${n}" ${isHost ? '' : 'disabled'}>${n}</button>`).join('')}
     </div>`;
   return `<div class="lobby">
-    <p class="lede">Room code</p>
+    ${code === solo.CODE ? `<h1>Solo game</h1>
+    <p class="lede">You and three bots. Pick a seat and the scoring.</p>` : `<p class="lede">Room code</p>
     <h1 class="code">${code}</h1>
-    <button class="btn" data-act="share" data-k="share">Invite friends</button>
+    <button class="btn" data-act="share" data-k="share">Invite friends</button>`}
     <div class="teams">
       ${[0, 1].map((t) => `<section><h2>Team ${t + 1}</h2>${chair(t)}${chair(t + 2)}</section>`).join('')}
     </div>
@@ -314,7 +327,7 @@ function table() {
       ${actionsHTML(g)}
       <div class="hand ${g.sittingOut === me ? 'dim' : ''}">${hand}</div>
     </div>
-    <footer><button class="link" data-act="rules">Rules</button><span>Room ${state.code}</span><button class="link" data-act="leave">Leave</button></footer>
+    <footer><button class="link" data-act="rules">Rules</button><span>${state.code === solo.CODE ? 'Solo game' : `Room ${state.code}`}</span><button class="link" data-act="leave">Leave</button></footer>
   </div>`;
   shownTrick = g.trick.map((p) => p.card);
   shownHand = g.handNo;
@@ -348,7 +361,7 @@ async function enter(type) {
   } catch (e) {
     busy = false;
     render();
-    toast(e.server ? e.message : "Can't reach the game. Check your connection and try again.");
+    toast(e.server ? e.message : "Can't reach the online game. Check your connection, or play solo.");
   }
 }
 
@@ -357,7 +370,7 @@ function resume(code) {
   const token = store.get(`pfeffer.${code}`);
   if (!token) return false;
   session = { code, token };
-  history.replaceState(null, '', `?room=${code}`);
+  history.replaceState(null, '', linkTo(code));
   render();
   poll();
   return true;
@@ -379,7 +392,10 @@ const actions = {
   create: () => enter('create'),
   rules: () => $('rules').showModal(),
   share,
+  soloResume: () => resume(solo.CODE),
+  soloNew: async () => sitDown(await solo.api({ type: 'create', code: solo.CODE, name: form.name })),
   leave: () => {
+    if (state.code === solo.CODE) { goHome(); return; } // saved, to continue later
     if (state.game && state.game.phase !== 'gameOver' && !confirm('Leave this game? A bot will take your seat.')) return;
     store.del(`pfeffer.${state.code}`);
     api({ type: 'leave', ...session }).catch(() => {}); // if this fails, they'll show as away
@@ -408,4 +424,8 @@ app.addEventListener('input', (e) => {
 
 render();
 // Refreshing the page goes straight back to your seat.
-if (form.code.length === 4) resume(form.code);
+if (new URLSearchParams(location.search).has('solo')) resume(solo.CODE);
+else if (form.code.length === 4) resume(form.code);
+
+// Keeps a copy of the site on this device, so it opens without a connection.
+navigator.serviceWorker?.register('/sw.js').catch(() => {});

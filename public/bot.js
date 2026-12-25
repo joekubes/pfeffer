@@ -1,7 +1,7 @@
 // Computer player. It works only from Game.view(seat), so it can't see other hands.
 import {
   SUITS, RANKS, NO_TRUMP, PFEFFER, teamOf, partnerOf, suitOf, power, trickWinner,
-} from '../public/cards.js';
+} from './cards.js';
 
 const TRUMP_VALUE = { 21: 1, 20: 0.95, 15: 0.85, 14: 0.7, 13: 0.6, 11: 0.5, 10: 0.45 };
 const PARTNER_HELP = 1.4; // tricks we expect partner to add
