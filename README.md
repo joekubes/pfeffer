@@ -16,7 +16,7 @@ Choose **Play with bots** on the home page. The game runs and saves on your devi
 
 ## House rules
 
-- Each player bids once, starting left of the dealer. A bid must beat the last one. If all pass, the dealer must bid.
+- Each player bids once, starting left of the dealer. The lowest bid is 4, and each bid must beat the last one. If all pass, the dealer must bid at least 4.
 - Pfeffer beats a plain 6: all six tricks, alone, while partner sits out.
 - The winning bidder names trump (or no trump) and leads.
 - Making a bid scores one point per trick taken. Making Pfeffer scores 10 or 12, chosen by the host. Missing any bid, Pfeffer included, loses 5. Defenders always score their tricks.

@@ -32,14 +32,16 @@ test('no trump: jacks are ordinary and off-suit cards cannot win', () => {
 
 test('bids must go up, and a stuck dealer cannot pass', () => {
   const g = fixed();
-  g.bid(0, 3);
-  assert.throws(() => g.bid(1, 3), RuleError);
-  assert.throws(() => g.bid(2, 4), RuleError);
-  assert.throws(() => g.bid(1, 3.5), RuleError);
+  assert.throws(() => g.bid(0, 3), /starts at 4/);
+  g.bid(0, 4);
+  assert.throws(() => g.bid(1, 4), /higher/);
+  assert.throws(() => g.bid(2, 5), RuleError);
+  assert.throws(() => g.bid(1, 4.5), RuleError);
   const h = fixed();
   h.bid(0, 0); h.bid(1, 0); h.bid(2, 0);
   assert.throws(() => h.bid(3, 0), /dealer must bid/);
-  h.bid(3, 1);
+  assert.throws(() => h.bid(3, 3), /starts at 4/);
+  h.bid(3, 4);
   assert.equal(h.phase, 'trump');
   assert.equal(h.turn, 3);
 });

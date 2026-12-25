@@ -231,7 +231,7 @@ function statusText(g) {
   const who = nameOf(g.turn);
   const mine = g.turn === g.seat;
   switch (g.phase) {
-    case 'bidding': return mine ? (g.mayPass ? 'Your bid' : 'Everyone passed, so you must bid') : `${who} is bidding`;
+    case 'bidding': return mine ? (g.mayPass ? 'Your bid' : 'Everyone passed, so you must bid 4 or more') : `${who} is bidding`;
     case 'trump': return mine ? `You won the bid with ${bidName(g.contract.bid)}. Name trump` : `${who} is naming trump`;
     case 'playing':
       if (mine) return g.trick.length ? 'Your turn' : 'Your lead';
@@ -266,7 +266,7 @@ function actionsHTML(g) {
   if (g.turn !== g.seat || !online) return '';
   if (g.phase === 'bidding') {
     const b = (v, label, ok) => `<button class="btn ${v === PFEFFER ? 'pf' : ''} ${v ? '' : 'pass'}" data-act="bid" data-v="${v}" data-k="b${v}" ${ok && !busy ? '' : 'disabled'}>${label}</button>`;
-    return `<div class="bids">${[1, 2, 3, 4, 5, 6].map((v) => b(v, v, v >= g.minBid)).join('')}
+    return `<div class="bids">${[4, 5, 6].map((v) => b(v, v, v >= g.minBid)).join('')}
       ${b(0, 'Pass', g.mayPass)}${b(PFEFFER, 'Pfeffer', true)}</div>`;
   }
   if (g.phase === 'trump') {

@@ -119,6 +119,7 @@ tbody tr{border-top:1px solid #e6d5cb}
 @keyframes deal{from{opacity:0;transform:translateY(-70px)}}
 .bids{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;width:min(100%,420px)}
 .bids .btn{padding-inline:4px;font-size:18px}
+.bids .btn{grid-column:span 2}
 .bids .pass,.bids .pf{grid-column:span 3;font-size:16px}
 .bids .pf{background:var(--rail);color:#fff}
 .trumps{display:grid;grid-template-columns:repeat(4,1fr) auto;gap:8px;width:min(100%,420px)}
@@ -130,8 +131,8 @@ footer{display:flex;gap:4px;align-items:center;width:min(100%,900px);margin-inli
   .backs,footer{display:none}
   .game{--cw:clamp(40px,14vh,60px)}
   .mine{gap:4px;padding-bottom:6px}
-  .bids{grid-template-columns:repeat(8,auto);width:auto}
-  .bids .pass,.bids .pf{grid-column:auto;padding-inline:12px}
+  .bids{grid-template-columns:repeat(5,auto);width:auto}
+  .bids .btn{grid-column:auto;padding-inline:16px}
 }
 
 #toast{position:fixed;z-index:9;left:50%;top:calc(76px + env(safe-area-inset-top));translate:-50%;width:max-content;max-width:calc(100vw - 32px);padding:10px 18px;border-radius:10px;background:var(--rail);color:#fff;box-shadow:0 0 0 2px var(--glow);opacity:0;pointer-events:none;transition:opacity .15s;overflow-wrap:anywhere}

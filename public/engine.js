@@ -9,6 +9,7 @@ export const RULES = {
   defaultTarget: 32,
   pfefferOptions: [10, 12], // points for making Pfeffer
   defaultPfeffer: 12,
+  openingBid: 4, // lowest bid allowed, even for a stuck dealer
   missPenalty: 5, // lost for missing any bid, Pfeffer included
 };
 
@@ -61,7 +62,7 @@ export class Game {
     this.result = null;
   }
 
-  minBid() { return (this.contract?.bid ?? 0) + 1; }
+  minBid() { return this.contract ? this.contract.bid + 1 : RULES.openingBid; }
   mayPass(seat) { return !(seat === this.dealer && !this.contract); }
 
   bid(seat, value) {
@@ -70,7 +71,7 @@ export class Game {
       must(this.mayPass(seat), 'Everyone passed, so the dealer must bid.');
     } else {
       must(Number.isInteger(value) && value >= this.minBid() && value <= PFEFFER,
-        'You must bid higher than the current bid.');
+        this.contract ? 'You must bid higher than the current bid.' : `The bidding starts at ${RULES.openingBid}.`);
       this.contract = { seat, bid: value };
     }
     this.bids[seat] = value;
