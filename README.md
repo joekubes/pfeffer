@@ -2,13 +2,15 @@
 
 Multiplayer Pfeffer (single deck, six cards) in the browser. Players join with a four-letter room code, and bots fill empty seats.
 
-## Put it on Netlify
+## Put it on Cloudflare
 
-In Netlify, choose **Add new project**, import this repository, and deploy. `netlify.toml` has the settings, so leave the build command blank. Netlify redeploys whenever you push to GitHub.
+In the Cloudflare dashboard, open **Workers & Pages**, create an application, and import this repository. Name it `pfeffer`, leave the build command blank, and keep `npx wrangler deploy` as the deploy command. Cloudflare redeploys whenever you push to `main`. It works on the free plan.
+
+Or from this folder: `npm install`, then `npx wrangler login` and `npm run deploy`.
 
 ## Try it on your computer
 
-Needs Node 20 or later. Run `npm install`, then `npm run dev`, and open http://localhost:8888. Run the tests with `npm test`.
+Needs Node 22 or later. Run `npm install`, then `npm run dev`, and open the address it prints. Run the tests with `npm test`.
 
 ## Play offline
 
@@ -26,18 +28,18 @@ Points and winning scores are in `RULES` at the top of `public/engine.js`. If yo
 
 ## Dropped players
 
-Refreshing or reopening the link returns you to your seat. After about 45 seconds away, a bot plays for you until you're back. After 90 seconds, someone new can take the seat if the table is otherwise full. If everyone leaves, the game waits, and you can pick it up later.
+Refreshing or reopening the link returns you to your seat. After 20 seconds away, a bot plays for you until you're back. After 60 seconds, someone new can take the seat if the table is otherwise full. If everyone leaves, the game waits for up to 30 days.
 
 ## Code
 
 - `public/`: the website, with no build step
-- `netlify/functions/game.js`: the server, which saves each table in Netlify Blobs
-- `public/room.js`: seats, hosting, and bot timing
 - `public/engine.js`: rules and scoring
 - `public/bot.js`: computer players, which see only what a person in that seat would
+- `public/room.js`: seats, hosting, and when bots move
+- `public/online.js`: the browser's connection to an online table
 - `public/solo.js`: runs a table in the browser, for playing without a connection
 - `public/sw.js`: keeps a copy of the site on the device. Add any new file in `public/` to its list
-
-Nothing runs between requests. Each browser checks in about once a second, and less often when the table is quiet. Those check-ins also move the bots along. Finished tables stay in Blobs until you delete them.
+- `worker/index.js`: starts and joins tables
+- `worker/table.js`: one live table (a Cloudflare Durable Object), which saves after every move and sleeps when idle
 
 The title font is Alfa Slab One (SIL Open Font License, `public/slab-LICENSE.txt`).

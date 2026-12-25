@@ -2,7 +2,7 @@
 // Always prefers the live version, so updates show up on the next visit.
 const CACHE = 'pfeffer';
 const FILES = [
-  '/', '/app.js', '/solo.js', '/room.js', '/engine.js', '/bot.js', '/cards.js', '/style.css',
+  '/', '/app.js', '/solo.js', '/online.js', '/room.js', '/engine.js', '/bot.js', '/cards.js', '/style.css',
   '/slab.woff2', '/manifest.webmanifest', '/icon-180.png', '/icon-192.png', '/icon-512.png',
 ];
 

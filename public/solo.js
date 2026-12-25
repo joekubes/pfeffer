@@ -1,6 +1,5 @@
 // A table that lives in this browser: same rules and bots, no server.
-// Answers the same requests as netlify/functions/game.js.
-import { newRoom, loadRoom, seatOf, join, act, tick, view, waitTime } from './room.js';
+import { newRoom, loadRoom, seatOf, join, connect, act, step, nextStep, view } from './room.js';
 
 export const CODE = 'SOLO'; // server codes have no vowels, so this can't clash
 const KEY = 'pfeffer.solo';
@@ -15,19 +14,41 @@ function save() {
 /** Is there a game to go back to? */
 export const saved = () => Boolean(room?.game);
 
-export async function api({ type, token, name, ...m }) {
-  const now = Date.now();
-  if (type === 'create') {
-    room = newRoom(CODE);
-    token = join(room, name || 'You', now);
+/** Start a fresh table and answer with the player's token. */
+export function create(name) {
+  room = newRoom(CODE);
+  const token = join(room, name || 'You', Date.now());
+  save();
+  return token;
+}
+
+export function open(code, token, on) {
+  let timer;
+  const seat = () => (room ? seatOf(room, token) : -1);
+
+  function show() {
     save();
-    return { token, state: view(room, 0, now) };
+    on.state(view(room, seat()));
+    const next = nextStep(room);
+    clearTimeout(timer);
+    if (next !== null) timer = setTimeout(tick, Math.max(0, next - Date.now()));
   }
-  const seat = room ? seatOf(room, token) : -1;
-  if (seat < 0) throw Object.assign(new Error('That solo game is no longer saved.'), { server: true, gone: true });
-  if (type) {
-    try { act(room, seat, { type, ...m }, now); } catch (e) { e.server = true; throw e; }
-    save();
-  } else if (tick(room, seat, now)) save();
-  return { state: view(room, seatOf(room, token), now), wait: waitTime(room, now) };
+  function tick() {
+    step(room, Date.now());
+    show();
+  }
+
+  return {
+    code,
+    start() {
+      if (seat() < 0) { on.gone('That solo game is no longer saved.'); return; }
+      connect(room, seat());
+      show();
+    },
+    send(msg) {
+      try { act(room, seat(), msg, Date.now()); } catch (e) { on.error(e.message); return; }
+      show();
+    },
+    close() { clearTimeout(timer); },
+  };
 }

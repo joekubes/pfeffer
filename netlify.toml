@@ -1,12 +1,5 @@
+# Pfeffer has moved to Cloudflare. This stops Netlify from building this version,
+# which has no Netlify server code. Delete it once the Netlify site is gone.
 [build]
   publish = "public"
-
-[functions]
-  directory = "netlify/functions"
-  node_bundler = "esbuild"
-
-[[headers]]
-  for = "/*"
-  [headers.values]
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "no-referrer"
+  ignore = "exit 0"

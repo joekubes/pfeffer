@@ -1,17 +1,15 @@
-// One table, as plain data that can be saved as JSON between requests.
-// Nothing runs between requests, so bots move when somebody's browser checks in:
-// tick() takes the next automatic step if enough time has passed.
-// Solo tables use the same code, saved in the browser instead of on the server.
+// One table, as plain data that can be saved as JSON.
+// It has no timers: nextStep() says when something is due to happen by itself, such as
+// a bot's move, and step() does it. The server runs online tables; solo.js runs its own.
 import { Game, RULES, RuleError } from './engine.js';
 import { botAct } from './bot.js';
 
-const PACE = Number(globalThis.process?.env?.PACE ?? 1); // tests set this near 0
-const BOT_DELAY = 900 * PACE;
-const TRICK_PAUSE = 2200 * PACE;
-export const AWAY_AFTER = 45_000; // no check-in for this long: a bot plays for them
-const SEAT_HOLD = 90_000; // and then someone new may take the seat
-const SEEN_EVERY = 12_000; // how often a check-in is worth saving
+const AWAY_AFTER = 20_000; // disconnected this long: a bot plays for them
+const SEAT_HOLD = 60_000; // and then someone new may take the seat
 const BOT_NAMES = ['Dill', 'Sage', 'Basil', 'Clove'];
+
+let pace = 1;
+export const setPace = (n) => { pace = n; }; // tests set this near 0
 
 const cleanName = (s) => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, 14) : '') || 'Player';
 
@@ -20,7 +18,7 @@ export function newRoom(code) {
     code,
     rev: 0,
     at: 0, // when the game last changed; paces the bots
-    seats: [null, null, null, null], // { name, token, seen, away }
+    seats: [null, null, null, null], // { name, token, left, away }; left = when they disconnected, or null
     owner: null, // token of whoever created the table
     target: RULES.defaultTarget,
     pfeffer: RULES.defaultPfeffer,
@@ -48,56 +46,63 @@ function changed(room, now) {
 
 export function join(room, name, now) {
   let seat = room.seats.findIndex((p) => !p);
-  if (seat < 0) seat = room.seats.findIndex((p) => now - p.seen > SEAT_HOLD);
+  if (seat < 0) seat = room.seats.findIndex((p) => p.left != null && now - p.left > SEAT_HOLD);
   if (seat < 0) throw new RuleError('That table is full.');
   const token = crypto.randomUUID();
-  room.seats[seat] = { name: cleanName(name), token, seen: now, away: false };
+  room.seats[seat] = { name: cleanName(name), token, left: now, away: false };
   if (seatOf(room, room.owner) < 0) room.owner = token;
   changed(room, now);
   return token;
 }
 
-/** When the next automatic step is due, or null if the table is waiting for a person. */
-function due(room) {
-  const g = room.game;
-  if (g?.phase === 'trickDone') return room.at + TRICK_PAUSE;
-  if (!g || !['bidding', 'trump', 'playing'].includes(g.phase)) return null;
-  const p = room.seats[g.turn];
-  return !p || p.away ? room.at + BOT_DELAY : null;
+export function connect(room, seat) {
+  room.seats[seat].left = null;
+  room.seats[seat].away = false;
+  room.rev++;
 }
 
-/** Record a check-in from `seat` and take at most one automatic step. True if worth saving. */
-export function tick(room, seat, now) {
-  let save = false;
-  const me = room.seats[seat];
-  if (me.away || now - me.seen > SEEN_EVERY) {
-    me.seen = now;
-    save = true;
-  }
-  let shift = false;
-  for (const p of room.seats) {
-    if (!p) continue;
-    const away = now - p.seen > AWAY_AFTER;
-    if (away !== p.away) { p.away = away; shift = true; }
-  }
-  if (shift) { room.rev++; save = true; }
+export function disconnect(room, seat, now) {
+  room.seats[seat].left = now;
+  room.rev++;
+}
 
-  const when = due(room);
-  if (when !== null && now >= when) {
+/** When the game is due to move by itself, or null if it's waiting for a person. */
+function gameDue(room) {
+  const g = room.game;
+  if (g?.phase === 'trickDone') return room.at + 1700 * pace;
+  if (!g || !['bidding', 'trump', 'playing'].includes(g.phase)) return null;
+  const p = room.seats[g.turn];
+  return !p || p.away ? room.at + 900 * pace : null;
+}
+
+/** When step() next has something to do, or null. The game waits if nobody is connected. */
+export function nextStep(room) {
+  if (!room.seats.some((p) => p && p.left == null)) return null;
+  const times = room.seats.filter((p) => p && p.left != null && !p.away).map((p) => p.left + AWAY_AFTER);
+  const due = gameDue(room);
+  if (due !== null) times.push(due);
+  return times.length ? Math.min(...times) : null;
+}
+
+/** Do whatever is due, at most one move at a time. True if anything changed. */
+export function step(room, now) {
+  if ((nextStep(room) ?? Infinity) > now) return false;
+  for (const p of room.seats) {
+    if (p && p.left != null && !p.away && now - p.left >= AWAY_AFTER) { p.away = true; room.rev++; }
+  }
+  const due = gameDue(room);
+  if (due !== null && now >= due) {
     const g = room.game;
     if (g.phase === 'trickDone') g.finishTrick();
     else botAct(g, g.turn);
     changed(room, now);
-    save = true;
   }
-  return save;
+  return true;
 }
 
 /** Something a player asked for. Throws RuleError if it isn't allowed. */
 export function act(room, seat, m, now) {
   const me = room.seats[seat];
-  me.seen = now;
-  me.away = false;
   const hostOnly = () => {
     if (me.token !== hostToken(room)) throw new RuleError('Only the host can do that.');
   };
@@ -148,20 +153,13 @@ export function act(room, seat, m, now) {
   changed(room, now);
 }
 
-/** Milliseconds until it's worth checking in for a bot's move, or null. */
-export function waitTime(room, now) {
-  const when = due(room);
-  return when === null ? null : Math.max(0, when - now);
-}
-
 /** Everything one player may see. Tokens and other hands are never included. */
-export function view(room, seat, now) {
+export function view(room, seat) {
   const host = hostToken(room);
   return {
     code: room.code,
     rev: room.rev,
     seat,
-    wait: waitTime(room, now),
     players: room.seats.map((p, i) => ({
       name: p?.name ?? BOT_NAMES[i],
       bot: !p,
