@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#a62f1d">
+<title>Pfeffer</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23a62f1d'/><path d='M16 5C10 12 5 14 5 19a5 5 0 0 0 9 3l-2 5h8l-2-5a5 5 0 0 0 9-3c0-5-5-7-11-14z' fill='%23fff'/></svg>">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main id="app"></main>
+<p id="live" class="sr" aria-live="polite"></p>
+<div id="toast" role="alert"></div>
+<dialog id="rules" aria-labelledby="rules-h">
+  <h2 id="rules-h">How to play</h2>
+  <p>Two teams of two, partners sitting across from each other. The deck is 9 through ace, and everyone gets six cards.</p>
+  <h3>Bidding</h3>
+  <p>Starting left of the dealer, each player gets one chance to bid how many of the six tricks their team will take, or to pass. Each bid must beat the last. If everyone else passes, the dealer must bid.</p>
+  <p><b>Pfeffer</b> beats every other bid. You promise all six tricks, and you play alone while your partner sits out.</p>
+  <h3>Trump</h3>
+  <p>The winning bidder names trump and leads first. The jack of trump (right bower) is the highest card. The other jack of the same colour (left bower) is second, and counts as a trump. Then ace, king, queen, 10, 9.</p>
+  <p>With <b>no trump</b>, aces are high and jacks are ordinary cards.</p>
+  <h3>Play</h3>
+  <p>Follow the suit that was led if you can. Otherwise play anything. The highest trump wins, or the highest card of the led suit if nobody plays trump.</p>
+  <h3>Scoring</h3>
+  <ul>
+    <li>Make your bid: one point for every trick you take.</li>
+    <li>Miss any bid, Pfeffer included: lose 5 points.</li>
+    <li>Make Pfeffer: score 10 or 12, whichever the host picked.</li>
+    <li>The other team always scores a point per trick.</li>
+  </ul>
+  <p>First team to the winning score wins. If both get there on the same hand, the bidding team wins.</p>
+  <form method="dialog"><button class="btn main">Close</button></form>
+</dialog>
+<noscript>This game needs JavaScript.</noscript>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
