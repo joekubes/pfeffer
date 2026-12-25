@@ -124,7 +124,7 @@ tbody tr{border-top:1px solid #e6d5cb}
 .trumps{display:grid;grid-template-columns:repeat(4,1fr) auto;gap:8px;width:min(100%,420px)}
 .trumps .btn{padding-inline:12px}
 .trumps .big{font-size:28px;line-height:1}
-footer{display:flex;justify-content:space-between;align-items:center;width:min(100%,900px);margin-inline:auto;padding:0 12px env(safe-area-inset-bottom);font-size:14px;color:var(--soft)}
+footer{display:flex;gap:4px;align-items:center;width:min(100%,900px);margin-inline:auto;padding:0 12px env(safe-area-inset-bottom);font-size:14px;color:var(--soft)}
 
 @media(max-height:560px){
   .backs,footer{display:none}
@@ -152,3 +152,6 @@ dialog form{margin-top:18px}
 .solo h2{font-size:22px}
 .solo p{margin:4px 0 12px;color:var(--soft)}
 .solo .link{margin-bottom:-10px}
+/* Netlify puts a badge in the bottom right corner on free plans, so keep controls clear of it. */
+@media(max-width:600px){.wide-only{display:none}}
+.home,.lobby{padding-bottom:84px}

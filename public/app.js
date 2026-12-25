@@ -327,7 +327,8 @@ function table() {
       ${actionsHTML(g)}
       <div class="hand ${g.sittingOut === me ? 'dim' : ''}">${hand}</div>
     </div>
-    <footer><button class="link" data-act="rules">Rules</button><span>${state.code === solo.CODE ? 'Solo game' : `Room ${state.code}`}</span><button class="link" data-act="leave">Leave</button></footer>
+    <footer><button class="link" data-act="rules">Rules</button><button class="link" data-act="leave">Leave</button>
+      ${state.code === solo.CODE ? '' : `<span><span class="wide-only">Room </span><b>${state.code}</b></span>`}</footer>
   </div>`;
   shownTrick = g.trick.map((p) => p.card);
   shownHand = g.handNo;
