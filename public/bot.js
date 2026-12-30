@@ -4,6 +4,9 @@ import {
 } from './cards.js';
 
 const TRUMP_VALUE = { 21: 1, 20: 0.95, 15: 0.85, 14: 0.7, 13: 0.6, 11: 0.5, 10: 0.45 };
+const TOP_TRUMPS = [21, 20, 15, 14, 13, 11, 10];
+const LONG_TRUMPS = 0.15; // each, with four or more: the others run out first
+const NO_TRUMP_RISK = 0.8; // an opponent leads, and there are no trumps to stop a long suit
 const PARTNER_HELP = 1.2; // tricks we expect partner to add
 
 /** Roughly how many tricks this hand takes by itself with the given trump. */
@@ -12,7 +15,11 @@ function estimate(hand, trump) {
   for (const suit of SUITS) {
     const cards = hand.filter((c) => suitOf(c, trump) === suit);
     if (suit === trump) {
-      for (const c of cards) total += TRUMP_VALUE[power(c, suit, trump)];
+      // Trumps with nothing above them left to lose to are sure tricks.
+      const held = cards.map((c) => power(c, suit, trump)).sort((x, y) => y - x);
+      const sure = held.findIndex((v, i) => v !== TOP_TRUMPS[i]);
+      const count = sure < 0 ? held.length : sure;
+      held.forEach((v, i) => { total += i < count ? 1 : TRUMP_VALUE[v] + (held.length > 3 ? LONG_TRUMPS : 0); });
       if (cards.length < 2) total -= 0.4;
       continue;
     }
@@ -23,7 +30,7 @@ function estimate(hand, trump) {
     } else if (has('A')) total += 0.7 + (has('K') ? 0.3 : 0);
     else if (has('K') && cards.length > 1) total += 0.2;
   }
-  return total;
+  return trump === NO_TRUMP ? total - NO_TRUMP_RISK : total;
 }
 
 function bestTrump(hand) {
@@ -34,7 +41,7 @@ function bestTrump(hand) {
 
 function chooseBid(v) {
   const { value } = bestTrump(v.hand);
-  if (value >= 5.2) return PFEFFER;
+  if (value >= 4.9) return PFEFFER;
   let want = Math.min(6, Math.floor(value + PARTNER_HELP));
   // Partner already has the bid: only take it away with a clearly better hand.
   if (v.contract && v.contract.seat === partnerOf(v.seat) && want < v.contract.bid + 2) want = 0;

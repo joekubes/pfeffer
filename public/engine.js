@@ -10,7 +10,7 @@ export const RULES = {
   pfefferOptions: [10, 12], // points for making Pfeffer
   defaultPfeffer: 12,
   openingBid: 4, // lowest bid allowed, even for a stuck dealer
-  missPenalty: 5, // lost for missing any bid, Pfeffer included
+  missPenalty: 5, // lost for missing a bid; a missed Pfeffer loses what it would have scored
   sweptPenalty: 5, // lost by the other team for taking no tricks
 };
 
@@ -90,7 +90,8 @@ export class Game {
     this.trump = trump;
     if (this.contract.bid === PFEFFER) this.sittingOut = partnerOf(seat);
     this.phase = 'playing';
-    this.turn = this.next(this.dealer); // left of the dealer leads, whoever won the bid
+    // Left of the dealer leads, whoever won the bid. With no trump, it's left of the bidder.
+    this.turn = this.next(trump === NO_TRUMP ? seat : this.dealer);
   }
 
   play(seat, card) {
@@ -130,8 +131,8 @@ export class Game {
     const made = this.tricks[team] >= Math.min(bid, 6);
     // The other team scores its tricks, or goes back if it took none.
     const points = this.tricks.map((n) => n || -RULES.sweptPenalty);
-    if (!made) points[team] = -RULES.missPenalty;
-    else if (bid === PFEFFER) points[team] = this.pfeffer;
+    if (bid === PFEFFER) points[team] = made ? this.pfeffer : -this.pfeffer;
+    else if (!made) points[team] = -RULES.missPenalty;
     this.scores = this.scores.map((s, i) => s + points[i]);
     this.result = { team, made, points };
     // If both teams get there on the same hand, the bidding team wins.

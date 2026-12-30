@@ -69,6 +69,16 @@ test('left of the dealer leads, or the next player if they are sitting out', () 
   assert.equal(h.turn, 1);
 });
 
+test('with no trump, left of the bidder leads', () => {
+  for (const bid of [5, PFEFFER]) {
+    const g = fixed(3);
+    g.bid(0, 0); g.bid(1, 0); g.bid(2, bid);
+    if (bid === 5) g.bid(3, 0);
+    g.chooseTrump(2, 'NT');
+    assert.equal(g.turn, 3);
+  }
+});
+
 function scored(bid, tricks, scores = [0, 0], pfeffer = 12) {
   const g = fixed();
   g.pfeffer = pfeffer;
@@ -82,7 +92,9 @@ test('scoring: made, set, failed Pfeffer, and bidder wins a tie at the target', 
   assert.deepEqual(scored(3, [4, 2]).scores, [4, 2]);
   assert.deepEqual(scored(5, [4, 2]).scores, [-5, 2]);
   assert.deepEqual(scored(6, [6, 0]).scores, [6, -5]);
-  assert.deepEqual(scored(PFEFFER, [5, 1]).scores, [-5, 1]);
+  assert.deepEqual(scored(PFEFFER, [5, 1]).scores, [-12, 1]);
+  assert.deepEqual(scored(PFEFFER, [5, 1], [0, 0], 10).scores, [-10, 1]);
+  assert.deepEqual(scored(PFEFFER, [0, 6]).scores, [-12, 6]);
   assert.deepEqual(scored(2, [1, 5]).scores, [-5, 5]);
   assert.deepEqual(scored(PFEFFER, [6, 0]).scores, [12, -5]);
   assert.deepEqual(scored(PFEFFER, [6, 0], [0, 0], 10).scores, [10, -5]);
@@ -112,4 +124,12 @@ test('300 bot games finish legally and bots bid sensibly', () => {
   }
   const rate = made / hands;
   assert.ok(rate > 0.55 && rate < 0.95, `make rate ${rate}`);
+});
+
+test('a bot calls Pfeffer on a hand that cannot lose', () => {
+  const g = fixed(3);
+  botAct(g, 0);
+  assert.equal(g.bids[0], PFEFFER);
+  botAct(g, 0);
+  assert.equal(g.trump, 'S');
 });
