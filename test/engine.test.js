@@ -69,13 +69,15 @@ test('left of the dealer leads, or the next player if they are sitting out', () 
   assert.equal(h.turn, 1);
 });
 
-test('with no trump, left of the bidder leads', () => {
+test('with no trump, right of the bidder leads and the bidder plays second', () => {
   for (const bid of [5, PFEFFER]) {
     const g = fixed(3);
     g.bid(0, 0); g.bid(1, 0); g.bid(2, bid);
     if (bid === 5) g.bid(3, 0);
     g.chooseTrump(2, 'NT');
-    assert.equal(g.turn, 3);
+    assert.equal(g.turn, 1);
+    g.play(1, g.hands[1][0]);
+    assert.equal(g.turn, 2);
   }
 });
 

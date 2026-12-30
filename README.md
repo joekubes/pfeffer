@@ -22,7 +22,7 @@ People can also share a device at an online table. In the lobby, tap **Add someo
 
 - Each player bids once, starting left of the dealer. The lowest bid is 4, and each bid must beat the last one. If all pass, the dealer must bid at least 4.
 - Pfeffer beats a plain 6: all six tricks, alone, while partner sits out.
-- The winning bidder names trump (or no trump). The player left of the dealer leads first, whoever won the bid. With no trump, the player left of the bidder leads instead. If they're sitting out for a Pfeffer, the next player leads.
+- The winning bidder names trump (or no trump). The player left of the dealer leads first, whoever won the bid. With no trump, the player right of the bidder leads instead, so the bidder plays second. If they're sitting out for a Pfeffer, the next player leads.
 - Making a bid scores one point per trick taken. Missing it loses 5. Pfeffer wins or loses 10 or 12, chosen by the host. The other team scores its tricks, or loses 5 if it takes none.
 - Games go to 21, 32 or 42. If both teams get there on the same hand, the bidders win.
 

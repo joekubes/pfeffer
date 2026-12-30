@@ -90,8 +90,9 @@ export class Game {
     this.trump = trump;
     if (this.contract.bid === PFEFFER) this.sittingOut = partnerOf(seat);
     this.phase = 'playing';
-    // Left of the dealer leads, whoever won the bid. With no trump, it's left of the bidder.
-    this.turn = this.next(trump === NO_TRUMP ? seat : this.dealer);
+    // Left of the dealer leads, whoever won the bid. With no trump, it's right of the
+    // bidder, so the bidder plays second.
+    this.turn = trump === NO_TRUMP ? (seat + 3) % 4 : this.next(this.dealer);
   }
 
   play(seat, card) {
