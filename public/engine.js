@@ -41,11 +41,12 @@ export class Game {
     this.scores = [0, 0];
     this.handNo = 0;
     this.winner = null;
+    this.history = []; // one entry per finished hand, for the score sheet
     this.deal(dealer);
   }
 
   /** Rebuild a game that was saved as JSON. */
-  static from(data) { return Object.assign(Object.create(Game.prototype), data); }
+  static from(data) { return Object.assign(Object.create(Game.prototype), { history: [] }, data); }
 
   deal(dealer, deck = shuffledDeck()) {
     this.handNo++;
@@ -136,6 +137,7 @@ export class Game {
     else if (!made) points[team] = -RULES.missPenalty;
     this.scores = this.scores.map((s, i) => s + points[i]);
     this.result = { team, made, points };
+    this.history.push({ seat, bid, trump: this.trump, made, points, scores: this.scores });
     // If both teams get there on the same hand, the bidding team wins.
     if (this.scores[team] >= this.target) this.winner = team;
     else if (this.scores[1 - team] >= this.target) this.winner = 1 - team;
@@ -168,6 +170,7 @@ export class Game {
       tricks: this.tricks,
       result: this.result,
       winner: this.winner,
+      history: this.history,
       counts: this.hands.map((h) => h.length),
       hand: this.hands[seat],
       minBid: this.minBid(),

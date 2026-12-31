@@ -1,7 +1,7 @@
 import * as solo from './solo.js';
 import * as online from './online.js';
 import { present } from './sharing.js';
-import { SUITS, NO_TRUMP, PFEFFER, teamOf, partnerOf, trickWinner, sortHand } from './cards.js';
+import { SUITS, NO_TRUMP, PFEFFER, teamOf, partnerOf, suitOf, trickWinner, sortHand } from './cards.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app');
@@ -28,6 +28,8 @@ let holder = null;       // seat of whoever has the device and is showing their 
 let busy = false;        // sent a move, waiting to hear back
 let shownTrick = [];     // cards already on the table, so only new ones animate
 let shownHand = 0;
+let shownPile = [0, 0];  // tricks already in each pile, for the same reason
+let sheetOpen = false;   // the full score sheet, opened by tapping the scorepad
 let form = {
   name: store.get('pfeffer.name') ?? '',
   code: (new URLSearchParams(location.search).get('room') ?? '').toUpperCase().slice(0, 4),
@@ -100,6 +102,7 @@ function goHome() {
   busy = false;
   shownTrick = [];
   shownHand = 0;
+  sheetOpen = false;
   form.code = '';
   history.replaceState(null, '', location.pathname);
   render();
@@ -120,7 +123,7 @@ function cardHTML(c, { tag = 'div', cls = '', attrs = '' } = {}) {
   const red = 'HD'.includes(c[1]) ? 'red' : '';
   const label = tag === 'button' ? `aria-label="${cardName(c)}"` : `role="img" aria-label="${cardName(c)}"`;
   return `<${tag} class="card ${red} ${cls}" ${label} ${attrs}>
-    <span class="rank">${rank}</span><span class="pip">${GLYPH[c[1]]}</span></${tag}>`;
+    <span class="rank">${rank}<i>${GLYPH[c[1]]}</i></span><span class="pip">${GLYPH[c[1]]}</span></${tag}>`;
 }
 
 const suitHTML = (s) => (s === NO_TRUMP ? 'no trump'
@@ -208,7 +211,12 @@ function statusText(g) {
     case 'bidding': return mine ? (g.mayPass ? 'Your bid' : 'Everyone passed, so you must bid 4 or more') : `${who} is bidding`;
     case 'trump': return mine ? `You won the bid with ${bidName(g.contract.bid)}. Name trump` : `${who} is naming trump`;
     case 'playing':
-      if (mine) return g.trick.length ? 'Your turn' : 'Your lead';
+      if (mine) {
+        if (!g.trick.length) return 'Your lead';
+        const led = suitOf(g.trick[0].card, g.trump);
+        return g.hand.some((c) => suitOf(c, g.trump) === led)
+          ? `Your turn: follow ${SUIT_NAME[led]}` : 'Your turn: play any card';
+      }
       return g.sittingOut === g.seat ? `Sitting out while ${who} plays` : `Waiting for ${who}`;
     case 'trickDone': {
       const w = trickWinner(g.trick, g.trump).seat;
@@ -218,10 +226,38 @@ function statusText(g) {
   }
 }
 
+const minus = (n) => String(n).replace('-', '−');
+const signed = (n) => (n > 0 ? `+${n}` : minus(n));
+const sideName = (t, us) => (state.shared ? teamName(t) : t === us ? 'Us' : 'Them');
+
+/** The scorepad in the corner. Tapping it opens the sheet with every hand. */
+function padHTML(g, us) {
+  const side = (t) => `<span class="side"><small>${esc(sideName(t, us))}</small><b>${minus(g.scores[t])}</b></span>`;
+  return `<button class="pad" data-act="sheet" data-k="pad" aria-expanded="${sheetOpen}" aria-label="Scores: ${esc(sideName(us, us))} ${g.scores[us]}, ${esc(sideName(1 - us, us))} ${g.scores[1 - us]}. Show every hand">
+    ${side(us)}${side(1 - us)}<small class="goal">playing to ${g.target}</small></button>`;
+}
+
+function sheetHTML(g, us) {
+  const teams = [us, 1 - us];
+  const rows = g.history.map((h) => `<tr><th scope="row">${esc(nameOf(h.seat))} ${h.bid === PFEFFER ? 'Pfeffer' : h.bid} ${h.trump === NO_TRUMP ? 'no trump' : suitHTML(h.trump)}
+      <small>${h.made ? 'made it' : 'missed'}</small></th>
+    ${teams.map((t) => `<td><small class="${h.points[t] < 0 ? 'down' : ''}">${signed(h.points[t])}</small><b>${minus(h.scores[t])}</b></td>`).join('')}</tr>`);
+  // A game that began before the sheet existed has points from hands it never recorded.
+  const first = g.history[0];
+  const before = first ? first.scores.map((n, t) => n - first.points[t]) : g.scores;
+  if (before.some((n) => n !== 0)) {
+    rows.unshift(`<tr><th scope="row">Earlier hands</th>${teams.map((t) => `<td><b>${minus(before[t])}</b></td>`).join('')}</tr>`);
+  }
+  return `<section class="sheet" aria-label="Score sheet">
+    <div class="lines"><table><thead><tr><th scope="col">Hand</th>${teams.map((t) => `<th scope="col">${esc(sideName(t, us))}</th>`).join('')}</tr></thead>
+      <tbody>${rows.join('') || '<tr><td colspan="3">No hands finished yet.</td></tr>'}</tbody></table></div>
+    <button class="btn wide" data-act="sheet" data-k="sheet">Close score sheet</button>
+  </section>`;
+}
+
 function resultHTML(g) {
   const us = state.shared ? 0 : teamOf(g.seat);
   const { team, made, points } = g.result;
-  const signed = (n) => (n > 0 ? `+${n}` : String(n).replace('-', '−'));
   const over = g.phase === 'gameOver';
   const title = state.shared ? (over ? `${teamName(g.winner)} win!` : `${nameOf(g.contract.seat)} ${made ? 'made' : 'missed'} it`)
     : over ? (g.winner === us ? 'You win!' : 'They win')
@@ -230,7 +266,7 @@ function resultHTML(g) {
     <h2>${esc(title)}</h2>
     <p>${esc(nameOf(g.contract.seat))} bid ${bidName(g.contract.bid)}${g.trump === NO_TRUMP ? ' with ' : ' in '}${suitHTML(g.trump)} and took ${g.tricks[team]}.</p>
     <table><thead><tr><td></td><th scope="col">Tricks</th><th scope="col">Hand</th><th scope="col">Total</th></tr></thead><tbody>
-      ${[us, 1 - us].map((t) => `<tr><th scope="row">${state.shared ? esc(teamName(t)) : t === us ? 'Us' : 'Them'}</th><td>${g.tricks[t]}</td><td>${signed(points[t])}</td><td><b>${signed(g.scores[t]).replace('+', '')}</b></td></tr>`).join('')}
+      ${[us, 1 - us].map((t) => `<tr><th scope="row">${esc(sideName(t, us))}</th><td>${g.tricks[t]}</td><td>${signed(points[t])}</td><td><b>${minus(g.scores[t])}</b></td></tr>`).join('')}
     </tbody></table>
     ${over ? '<button class="btn main wide" data-act="lobby" data-k="next">Back to table</button>'
     : '<button class="btn main wide" data-act="next" data-k="next">Next hand</button>'}
@@ -283,47 +319,54 @@ function table() {
     </div>`;
   };
 
-  const score = (t) => `<div class="score ${state.shared ? 'named' : ''}"><span>${state.shared ? esc(teamName(t)) : t === us ? 'Us' : 'Them'}</span><b>${String(g.scores[t]).replace('-', '−')}</b>
-    <span class="tricks ${g.tricks[t] ? 'some' : ''}"><strong>${g.tricks[t]}</strong> ${g.tricks[t] === 1 ? 'trick' : 'tricks'}</span></div>`;
+  const by = g.contract ? `${esc(nameOf(g.contract.seat))} ${g.contract.bid === PFEFFER ? 'called' : 'bid'}` : '';
+  const contract = !g.contract ? '' : `<div class="coaster">${g.trump
+    ? `<span class="what ${g.trump === NO_TRUMP ? 'nt' : ''}">${g.trump === NO_TRUMP ? 'No trump' : suitHTML(g.trump)}</span><small>${by} ${bidName(g.contract.bid)}</small>`
+    : `<span class="what ${g.contract.bid === PFEFFER ? 'nt' : ''}">${bidName(g.contract.bid)}</span><small>${by}</small>`}</div>`;
 
-  const contract = g.trump
-    ? `<b>${bidName(g.contract.bid)}</b> ${suitHTML(g.trump)}<small>${esc(nameOf(g.contract.seat))}</small>`
-    : g.contract ? `<b>${bidName(g.contract.bid)}</b><small>${esc(nameOf(g.contract.seat))}</small>`
-      : `<small>Playing to ${g.target}</small>`;
+  const pile = (t) => `<div class="pile ${t === us ? 'left' : 'right'}">
+    <span class="stack">${Array.from({ length: g.tricks[t] }, (_, i) => `<i class="${i >= shownPile[t] ? 'new' : ''}"></i>`).join('')}</span>
+    <span class="count"><b>${g.tricks[t]}</b> ${g.tricks[t] === 1 ? 'trick' : 'tricks'}<small>${esc(sideName(t, us))}</small></span></div>`;
 
   const playing = g.phase === 'playing' && g.turn === me && connected && !busy;
+  const choosy = playing && g.legal.length < g.hand.length; // some cards can't be played
   const hand = sortHand(g.hand, g.trump).map((c, i) => {
     const ok = playing && g.legal.includes(c);
     return cardHTML(c, {
       tag: 'button',
-      cls: `${playing && !ok ? 'no' : ''} ${ok ? 'ok' : ''} ${shownHand !== g.handNo ? 'deal' : ''}`,
+      cls: `${playing && !ok ? 'no' : ''} ${ok ? 'ok' : ''} ${ok && choosy ? 'up' : ''} ${shownHand !== g.handNo ? 'deal' : ''}`,
       attrs: `data-act="play" data-v="${c}" data-k="c${c}" style="--i:${i}" ${ok ? '' : 'disabled'}`,
     });
   }).join('');
 
   const html = `<div class="game">
-    <header>${score(us)}<div class="contract">${contract}</div>${score(1 - us)}</header>
     <div class="felt">
+      ${padHTML(g, us)}${contract}${g.trump && !over ? pile(us) + pile(1 - us) : ''}
       ${[0, 1, 2, 3].filter((s) => s !== me).map(player).join('')}
       ${over ? resultHTML(g) : `<div class="trick">${g.trick.map((p) => `<div class="slot ${place(p.seat)} ${winning === p.seat ? 'win' : ''} ${shownTrick.includes(p.card) ? '' : 'new'}">${cardHTML(p.card)}</div>`).join('')}</div>`}
+      ${sheetOpen ? sheetHTML(g, us) : ''}
     </div>
     <div class="mine ${active === me ? 'turn' : ''}">
       ${over ? '' : `<p class="status">${connected ? esc(statusText(g)) : 'Reconnecting…'}${g.dealer === me ? '<span class="dealer" title="Dealer" role="img" aria-label="Dealer">D</span>' : ''}</p>`}
       ${actionsHTML(g)}${over ? '' : peekHTML(g)}
-      <div class="hand ${g.sittingOut === me ? 'dim' : ''}">${hand}</div>
+      <div class="hand ${g.sittingOut === me ? 'dim' : ''}" style="--n:${g.hand.length}">${hand}</div>
     </div>
     <footer><button class="link" data-act="rules">Rules</button><button class="link" data-act="leave">Leave</button>
-      ${state.code === solo.CODE ? '' : `<span><span class="wide-only">Room </span><b>${state.code}</b></span>`}</footer>
+      ${state.code === solo.CODE ? '' : `<span><span>Room </span><b>${state.code}</b></span>`}</footer>
   </div>`;
   shownTrick = g.trick.map((p) => p.card);
   shownHand = g.handNo;
+  shownPile = [...g.tricks];
   return html;
 }
 
 function render() {
   const focused = app.contains(document.activeElement) ? document.activeElement.dataset.k : null;
+  const scrolled = app.querySelector('.lines')?.scrollTop;
   app.innerHTML = !state ? (link ? '<p class="finding">Finding your seat…</p>' : home()) : state.game ? table() : lobby();
   if (focused) app.querySelector(`[data-k="${focused}"]`)?.focus({ preventScroll: true });
+  const lines = app.querySelector('.lines');
+  if (lines) lines.scrollTop = scrolled ?? lines.scrollHeight; // opens at the latest hand
   const status = state?.game ? statusText(state.game) : '';
   if ($('live').textContent !== status) $('live').textContent = status;
   document.title = myTurn() ? 'Your turn · Pfeffer' : 'Pfeffer';
@@ -403,6 +446,7 @@ const actions = {
     const free = [partnerOf(state.seat), 0, 1, 2, 3].find((i) => state.players[i].bot);
     if (free !== undefined) actions.person(free);
   },
+  sheet: () => { sheetOpen = !sheetOpen; render(); },
   show: (v) => hold(+v),
   hide: () => hold(null),
   sit: (v) => move({ type: 'sit', value: +v }),

@@ -25,5 +25,5 @@ swap('<script type="module" src="/app.js"></script>',
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out);
 writeFileSync(new URL('index.html', out), html);
-for (const f of ['sw.js', 'manifest.webmanifest', '_headers', 'slab.woff2', 'slab-LICENSE.txt',
+for (const f of ['sw.js', 'manifest.webmanifest', '_headers', 'lora.woff2', 'lora-bold.woff2', 'hand.woff2', 'fonts-LICENSE.txt', 'wood.webp',
   'icon-180.png', 'icon-192.png', 'icon-512.png']) cpSync(new URL(f, src), new URL(f, out));

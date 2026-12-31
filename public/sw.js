@@ -1,8 +1,8 @@
 // Keeps a copy of the site so it opens with no connection.
 // Always prefers the live version, so updates show up on the next visit.
-const CACHE = 'pfeffer-2';
+const CACHE = 'pfeffer-3';
 const FILES = [
-  '/', '/slab.woff2', '/manifest.webmanifest', '/icon-180.png', '/icon-192.png', '/icon-512.png',
+  '/', '/lora.woff2', '/lora-bold.woff2', '/hand.woff2', '/wood.webp', '/manifest.webmanifest', '/icon-180.png', '/icon-192.png', '/icon-512.png',
 ];
 
 self.addEventListener('install', (e) => {

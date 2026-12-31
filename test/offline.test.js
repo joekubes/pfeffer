@@ -10,7 +10,7 @@ test('the built page is one self-contained file, and everything else is kept for
   assert.ok(!/<script[^>]*\ssrc=|rel="stylesheet"/.test(html));
   const sw = readFileSync(new URL('sw.js', dir), 'utf8');
   for (const f of readdirSync(dir)) {
-    if (['index.html', 'sw.js', '_headers', 'slab-LICENSE.txt'].includes(f)) continue;
+    if (['index.html', 'sw.js', '_headers', 'fonts-LICENSE.txt'].includes(f)) continue;
     assert.ok(sw.includes(`'/${f}'`), `add /${f} to the list in public/sw.js`);
   }
 });

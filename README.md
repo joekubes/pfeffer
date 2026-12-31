@@ -46,4 +46,4 @@ Refreshing or reopening the link returns you to your seat. After 20 seconds away
 - `worker/index.js`: starts and joins tables
 - `worker/table.js`: one live table (a Cloudflare Durable Object), which saves after every move and sleeps when idle
 
-The title font is Alfa Slab One (SIL Open Font License, `public/slab-LICENSE.txt`).
+The fonts are Lora and Patrick Hand (SIL Open Font License, `public/fonts-LICENSE.txt`).

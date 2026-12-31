@@ -135,3 +135,19 @@ test('a bot calls Pfeffer on a hand that cannot lose', () => {
   botAct(g, 0);
   assert.equal(g.trump, 'S');
 });
+
+test('the score sheet records every finished hand', () => {
+  const g = new Game();
+  while (g.phase !== 'gameOver') {
+    if (g.phase === 'trickDone') g.finishTrick();
+    else if (g.phase === 'handOver') g.nextHand();
+    else botAct(g, g.turn);
+  }
+  assert.equal(g.history.length, g.handNo);
+  const sum = g.history.reduce((t, h) => t.map((n, i) => n + h.points[i]), [0, 0]);
+  assert.deepEqual(sum, g.scores);
+  assert.deepEqual(g.history.at(-1).scores, g.scores);
+  const old = JSON.parse(JSON.stringify(g));
+  delete old.history;
+  assert.deepEqual(Game.from(old).history, []); // games saved before the sheet existed
+});
